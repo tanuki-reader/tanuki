@@ -91,6 +91,7 @@ import app.tanuki.features.settings.resources.settings_source_repo_confirm_title
 import app.tanuki.features.settings.resources.settings_source_repo_continue
 import app.tanuki.features.settings.resources.settings_source_repo_error_already_added
 import app.tanuki.features.settings.resources.settings_source_repo_error_bad_signature
+import app.tanuki.features.settings.resources.settings_source_repo_error_check_unavailable
 import app.tanuki.features.settings.resources.settings_source_repo_error_invalid_url
 import app.tanuki.features.settings.resources.settings_source_repo_error_key_changed
 import app.tanuki.features.settings.resources.settings_source_repo_error_mismatch
@@ -492,6 +493,7 @@ private fun RepoRow(
             when (repo.problem) {
                 SourceRepoError.KeyChanged -> stringResource(Res.string.settings_source_repo_key_changed)
                 SourceRepoError.BadSignature -> stringResource(Res.string.settings_source_repo_tampered)
+                SourceRepoError.SignatureCheckUnavailable -> stringResource(Res.string.settings_source_repo_error_check_unavailable)
                 else -> null
             }
         if (problem != null) {
@@ -712,6 +714,7 @@ private fun SourceRepoError.repoMessage(): String =
             SourceRepoError.Unreachable -> Res.string.settings_source_repo_error_unreachable
             SourceRepoError.Unsigned -> Res.string.settings_source_repo_error_unsigned
             SourceRepoError.BadSignature -> Res.string.settings_source_repo_error_bad_signature
+            SourceRepoError.SignatureCheckUnavailable -> Res.string.settings_source_repo_error_check_unavailable
             SourceRepoError.KeyChanged -> Res.string.settings_source_repo_error_key_changed
             SourceRepoError.Mismatch -> Res.string.settings_source_repo_error_mismatch
             SourceRepoError.UnsupportedFormat -> Res.string.settings_source_repo_error_unsupported

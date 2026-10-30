@@ -1,7 +1,9 @@
 package app.tanuki.core.source.repo
 
 import app.tanuki.core.domain.common.service.ConnectionObserver
+import app.tanuki.core.domain.common.service.Logger
 import app.tanuki.core.domain.common.service.OfflineException
+import app.tanuki.core.domain.common.service.warn
 import app.tanuki.core.domain.source.SourceBundleStore
 import app.tanuki.core.domain.source.SourceCatalog
 import app.tanuki.core.domain.source.model.InstallProgress
@@ -59,7 +61,8 @@ class RemoteSourceCatalog(
     private val installations: SourceInstallationRepository,
     private val bundleStore: SourceBundleStore,
     private val http: HttpClient,
-    private val connection: ConnectionObserver
+    private val connection: ConnectionObserver,
+    private val logger: Logger
 ) : SourceCatalog {
     /**
      * Repos whose last refresh was refused, and why. In memory on purpose: the launch refresh re-derives
@@ -151,9 +154,13 @@ class RemoteSourceCatalog(
 
     /** A refused signature means one of two things, and the user must be told which: a new key, or tampering. */
     private suspend fun trustProblem(repo: StoredSourceRepo): SourceRepoError =
-        runCatching { decode<RepoJson>(fetch(repo.baseUrl + REPO_JSON)).publicKey }
-            .getOrNull()
-            ?.takeIf { it != repo.publicKey }
+        try {
+            decode<RepoJson>(fetch(repo.baseUrl + REPO_JSON)).publicKey
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            null
+        }?.takeIf { it != repo.publicKey }
             ?.let { SourceRepoError.KeyChanged }
             ?: SourceRepoError.BadSignature
 
@@ -191,19 +198,28 @@ class RemoteSourceCatalog(
         return index.decodeToString()
     }
 
+    /**
+     * `false` only for a signature that genuinely doesn't verify. A device that can't run the check at
+     * all (no Ed25519 provider, an undecodable key) is [SourceRepoError.SignatureCheckUnavailable], never an accusation.
+     */
     private suspend fun verifies(
         publicKey: String,
         data: ByteArray,
         signature: ByteArray
     ): Boolean =
-        runCatching {
+        try {
             CryptographyProvider.Default
                 .get(EdDSA)
                 .publicKeyDecoder(EdDSA.Curve.Ed25519)
                 .decodeFromByteArray(EdDSA.PublicKey.Format.RAW, publicKey.decodeBase64()!!.toByteArray())
                 .signatureVerifier()
                 .tryVerifySignature(data, signature)
-        }.getOrDefault(false)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            logger.warn(TAG, "Signature check unavailable on this device", error)
+            throw SourceRepoException(SourceRepoError.SignatureCheckUnavailable, error)
+        }
 
     private suspend fun fetch(
         url: String,
@@ -264,6 +280,7 @@ class RemoteSourceCatalog(
         const val INDEX_JSON = "index.json"
         const val INDEX_SIG = "index.json.sig"
         private const val ED25519_KEY_SIZE = 32
+        private const val TAG = "RemoteSourceCatalog"
 
         /** The first-party repo's signing key (`tanuki-reader/tanuki-sources`, base64 ed25519). */
         private const val TANUKI_SOURCES_KEY = "T+bZfLVGYzHZ0g7lDWQMUdgXkKD8eDLtmH4jqEZSgPI="

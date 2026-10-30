@@ -82,6 +82,9 @@ enum class SourceRepoError {
     /** The index's signature doesn't match the pinned key, which the repo still publishes: tampered with. */
     BadSignature,
 
+    /** This device couldn't run the signature check at all (no crypto provider, unusable key): says nothing about the repo. */
+    SignatureCheckUnavailable,
+
     /** The repo now publishes a different signing key than the one pinned. Fails closed. */
     KeyChanged,
 

@@ -1593,6 +1593,23 @@
         }
       }
     },
+    "settings_source_repo_error_check_unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tanuki can’t check signatures on this device, so nothing from this repo was added or updated."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Tanuki não consegue verificar assinaturas neste aparelho, então nada deste repo foi adicionado ou atualizado."
+          }
+        }
+      }
+    },
     "settings_source_repo_error_invalid_url": {
       "extractionState": "manual",
       "localizations": {

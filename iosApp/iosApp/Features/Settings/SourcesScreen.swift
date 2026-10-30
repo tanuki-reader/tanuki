@@ -265,9 +265,13 @@ struct SourcesScreen: View {
             Text(repo.name).tkStyle(.body).foregroundStyle(Color.tk.ink)
             Text(repo.host).tkStyle(.caption).foregroundStyle(Color.tk.inkFaint)
             // Fails closed, never silently: the last verified index keeps serving, and the row says why.
-            if let problem = repo.problem, problem == .keyChanged || problem == .badSignature {
-                failureLine(tr(problem == .keyChanged ? "settings_source_repo_key_changed" : "settings_source_repo_tampered",
-                               table: .settings))
+            if let problem = repo.problem {
+                switch problem {
+                case .keyChanged: failureLine(tr("settings_source_repo_key_changed", table: .settings))
+                case .badSignature: failureLine(tr("settings_source_repo_tampered", table: .settings))
+                case .signatureCheckUnavailable: failureLine(tr("settings_source_repo_error_check_unavailable", table: .settings))
+                default: EmptyView()
+                }
             }
         }
         .listRowBackground(Color.tk.surfaceRaised)
@@ -416,6 +420,7 @@ private func repoMessage(_ error: SourceRepoError) -> String {
     case .unreachable: tr("settings_source_repo_error_unreachable", table: .settings)
     case .unsigned: tr("settings_source_repo_error_unsigned", table: .settings)
     case .badSignature: tr("settings_source_repo_error_bad_signature", table: .settings)
+    case .signatureCheckUnavailable: tr("settings_source_repo_error_check_unavailable", table: .settings)
     case .keyChanged: tr("settings_source_repo_error_key_changed", table: .settings)
     case .mismatch: tr("settings_source_repo_error_mismatch", table: .settings)
     case .unsupportedFormat: tr("settings_source_repo_error_unsupported", table: .settings)

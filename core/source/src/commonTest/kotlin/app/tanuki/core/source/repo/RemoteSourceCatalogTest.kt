@@ -10,6 +10,7 @@ import app.tanuki.core.domain.source.repository.SourceInstallationRepository
 import app.tanuki.core.domain.source.repository.SourceRepoRepository
 import app.tanuki.core.domain.source.repository.StoredSourceRepo
 import app.tanuki.core.source.FakeConnectionObserver
+import app.tanuki.core.source.TestLogger
 import app.tanuki.core.source.abi.SourceAbi
 import dev.whyoleg.cryptography.CryptographyProvider
 import dev.whyoleg.cryptography.algorithms.EdDSA
@@ -17,6 +18,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -119,6 +121,30 @@ class RemoteSourceCatalogTest {
 
         assertEquals(SourceRepoError.BadSignature, error.error)
         assertEquals(9, world.catalog.observeAvailable().first().single().version)
+    }
+
+    @Test
+    fun `a device that cannot check signatures says so instead of accusing the repo`() = runTest {
+        val world = World()
+        world.publish()
+        // A stored key that can't be decoded stands in for a missing crypto provider: both throw before any verdict.
+        world.repos.saveRepo(StoredSourceRepo(BASE, "Tanuki Sources", "not-a-key", "{}", 0))
+
+        val error = assertFailsWith<SourceRepoException> { world.catalog.refresh() }
+
+        assertEquals(SourceRepoError.SignatureCheckUnavailable, error.error)
+        assertEquals(SourceRepoError.SignatureCheckUnavailable, world.catalog.observeRepos().first().single().problem)
+    }
+
+    @Test
+    fun `cancelling while a bad signature is classified propagates instead of becoming BadSignature`() = runTest {
+        val world = World()
+        world.publish(version = 9)
+        world.catalog.addRepo(world.catalog.previewRepo(BASE))
+        world.publish(version = 10, signer = World().signer)
+        world.onFetch = { if (it.endsWith("repo.json")) throw CancellationException("cancelled") }
+
+        assertFailsWith<CancellationException> { world.catalog.refresh() }
     }
 
     @Test
@@ -246,12 +272,14 @@ private class World(private val base: String = BASE) {
     val repos = FakeRepoRepository()
     val store = FakeBundleStore()
     val connection = FakeConnectionObserver()
+    var onFetch: (String) -> Unit = {}
     private val http =
         HttpClient(MockEngine { request ->
+            onFetch(request.url.toString())
             files[request.url.toString()]?.let { respond(it) } ?: respond(ByteArray(0), HttpStatusCode.NotFound)
         })
     val installations = FakeInstallations()
-    val catalog = RemoteSourceCatalog(repos, installations, store, http, connection)
+    val catalog = RemoteSourceCatalog(repos, installations, store, http, connection, TestLogger)
 
     /** Serves a repo offering one `mangadex` bundle, with its index signed by [signer]. */
     fun publish(

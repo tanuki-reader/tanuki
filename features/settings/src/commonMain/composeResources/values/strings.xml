@@ -174,6 +174,7 @@
     <string name="settings_source_repo_error_unreachable">Couldn’t find a repo at that address. Check it and try again.</string>
     <string name="settings_source_repo_error_unsigned">This repo isn’t signed, so its sources can’t be verified.</string>
     <string name="settings_source_repo_error_bad_signature">The signature didn’t verify. The repo may have been tampered with.</string>
+    <string name="settings_source_repo_error_check_unavailable">Tanuki can’t check signatures on this device, so nothing from this repo was added or updated.</string>
     <string name="settings_source_repo_error_key_changed">The repo’s signing key changed.</string>
     <string name="settings_source_repo_error_mismatch">A file didn’t match the repo.</string>
     <string name="settings_source_repo_error_unsupported">This repo needs a newer Tanuki.</string>

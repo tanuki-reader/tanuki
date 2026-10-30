@@ -174,6 +174,7 @@
     <string name="settings_source_repo_error_unreachable">Nenhum repo encontrado nesse endereço. Confira e tente de novo.</string>
     <string name="settings_source_repo_error_unsigned">Este repo não é assinado, então as fontes dele não podem ser verificadas.</string>
     <string name="settings_source_repo_error_bad_signature">A assinatura não foi verificada. O repo pode ter sido adulterado.</string>
+    <string name="settings_source_repo_error_check_unavailable">O Tanuki não consegue verificar assinaturas neste aparelho, então nada deste repo foi adicionado ou atualizado.</string>
     <string name="settings_source_repo_error_key_changed">A chave de assinatura do repo mudou.</string>
     <string name="settings_source_repo_error_mismatch">Um arquivo não confere com o repo.</string>
     <string name="settings_source_repo_error_unsupported">Este repo requer um Tanuki mais novo.</string>
