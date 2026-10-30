@@ -52,9 +52,8 @@ struct RootView: View {
         return NavigationStack(path: path) {
             DestinationView(destination: key.destination, path: path)
                 .navigationDestination(for: Route.self) { route in
-                    // Leaves take the whole screen, as they do on Android: the tab bar steps aside.
+                    // The tab bar stays on pushed screens, as iOS users expect; only the reader hides it.
                     DestinationView(destination: route.destination, path: path)
-                        .toolbar(.hidden, for: .tabBar)
                 }
         }
     }

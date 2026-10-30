@@ -5,7 +5,6 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
-    alias(libs.plugins.metro)
 }
 
 kotlin {
@@ -32,15 +31,10 @@ kotlin {
     }
 
     sourceSets {
-        androidMain.dependencies {
-            implementation(libs.compose.uiToolingPreview)
-            implementation(libs.metrox.android)
-        }
         commonMain.dependencies {
             implementation(libs.compose.ui)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
-            implementation(libs.compose.components.resources)
             implementation(libs.compose.uiToolingPreview)
             // Cover art loading for MangaCoverTile. The MangaCover primitive stays loader-agnostic
             // (image slot); the tile is the app-level convenience that fills it via Coil's singleton
@@ -49,9 +43,6 @@ kotlin {
             // For coverImageRequest's httpHeaders(): a couple of sources' image CDNs check the Referer
             // and 403 without it, so a cover request has to be able to carry headers.
             implementation(libs.coil.network.core)
-        }
-        commonTest.dependencies {
-            implementation(libs.kotlin.test)
         }
     }
 }

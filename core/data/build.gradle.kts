@@ -33,14 +33,14 @@ kotlin {
         compilerOptions {
             jvmTarget = JvmTarget.JVM_11
         }
+
+        withHostTest { isReturnDefaultValues = true }
     }
 
     sourceSets {
         commonMain.dependencies {
             implementation(projects.core.domain)
             implementation(libs.kotlinx.coroutines.core)
-            implementation(libs.ktor.client.core)
-            implementation(libs.kotlinx.datetime)
             implementation(libs.androidx.room.runtime)
             implementation(libs.androidx.sqlite.bundled)
             // DataStore-backed app preferences (theme). okio provides the on-disk Path the

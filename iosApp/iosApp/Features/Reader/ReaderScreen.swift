@@ -41,6 +41,7 @@ struct ReaderScreen: View {
             }
         }
         .toolbar(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
         .statusBarHidden(!(content?.chromeVisible ?? true))
         .persistentSystemOverlays(content?.chromeVisible == false ? .hidden : .automatic)
         .task { await model.observe() }

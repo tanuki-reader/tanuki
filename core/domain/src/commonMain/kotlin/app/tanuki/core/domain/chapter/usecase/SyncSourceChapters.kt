@@ -125,7 +125,13 @@ sealed interface SyncSourceChapters {
             val localIds = local.mapTo(mutableSetOf(), Chapter::id)
 
             val merged = listings.map { listing -> listing.merge(localByKey[listing.chapterKey], manga, now) }
-            chapterRepository.upsertChapters(merged)
+            // Only the rows this sync actually changed. Room's upsert is an INSERT that fails and falls back
+            // to an UPDATE per existing row, and any write re-runs every `chapters` observer (Home, Library,
+            // the detail and reader screens), so re-writing an unchanged list made a sync that found nothing
+            // cost as much as one that found everything.
+            val localById = local.associateBy(Chapter::id)
+            val changed = merged.filter { it != localById[it.id] }
+            if (changed.isNotEmpty()) chapterRepository.upsertChapters(changed)
 
             removeVanished(listings, local)
 

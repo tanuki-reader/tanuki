@@ -127,6 +127,22 @@ class SyncSourceChaptersTest {
         }
 
     @Test
+    fun `a re-sync writes only the chapters that changed`() =
+        runTest {
+            val uploaded = Instant.fromEpochMilliseconds(1_514_809_800_000)
+            val unchanged = chapter(key = "md-1", number = 1.0).copy(scanlator = Text("TCB Scans"), dateUpload = uploaded)
+            val retitled =
+                chapter(key = "md-2", number = 2.0, name = "Old title").copy(scanlator = Text("TCB Scans"), dateUpload = uploaded)
+            val chapters = FakeChapterRepository(existing = listOf(unchanged, retitled))
+            val sync =
+                sync(chapters, listings = listOf(listing("md-1", 1.0), listing("md-2", 2.0, "New title"), listing("md-3", 3.0)))
+
+            sync(MANGA.id)
+
+            assertEquals(listOf("md-2", "md-3"), chapters.upserted.single().map { it.sourceChapterKey?.value })
+        }
+
+    @Test
     fun `chapters the source dropped are removed only when untouched`() =
         runTest {
             val untouched = chapter(key = "md-2", number = 2.0)

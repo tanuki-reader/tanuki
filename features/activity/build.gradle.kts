@@ -5,7 +5,6 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
-    alias(libs.plugins.metro)
 }
 
 kotlin {
@@ -34,10 +33,6 @@ kotlin {
     }
 
     sourceSets {
-        androidMain.dependencies {
-            implementation(libs.compose.uiToolingPreview)
-            implementation(libs.metrox.android)
-        }
         commonMain.dependencies {
             api(projects.features.activity.logic)
             implementation(projects.core.presentation)
