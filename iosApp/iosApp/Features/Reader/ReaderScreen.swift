@@ -107,6 +107,7 @@ private struct ReaderContentView: View {
     @State private var reanchorTask: Task<Void, Never>?
     @State private var zoomed = false
     @State private var prefetcher = ImagePrefetcher(pipeline: .tanukiPages)
+    @State private var prefetched: [ImageRequest] = []
     @State private var ratios = PageRatios()
 
     var body: some View {
@@ -239,8 +240,13 @@ private struct ReaderContentView: View {
         let items = content.items
         guard let index = items.firstIndex(where: { $0.key == key }) else { return }
         let pages = vm.prefetchBudget.value.pagesAround(items: items, focusedIndex: Int32(index))
-        prefetcher.stopPrefetching()
-        prefetcher.startPrefetching(with: pages.compactMap(PageRequest.make))
+        let requests = pages.compactMap(PageRequest.make)
+        // Only cancel what left the window; start is a no-op for requests already cached or in flight.
+        // ImageRequest isn't Equatable; all share one resize width, so the URL identifies them.
+        let kept = Set(requests.compactMap(\.url))
+        prefetcher.stopPrefetching(with: prefetched.filter { !kept.contains($0.url ?? URL(fileURLWithPath: "/")) })
+        prefetcher.startPrefetching(with: requests)
+        prefetched = requests
     }
 }
 

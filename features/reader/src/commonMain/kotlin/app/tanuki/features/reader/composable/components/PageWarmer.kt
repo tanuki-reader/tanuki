@@ -18,8 +18,7 @@ internal fun interface WarmHandle {
  * be stopped", which is a strictly smaller set that empties as warms land.
  *
  * A key leaves both together, so a page that is cancelled or fails is warmable again the next time focus
- * passes it, while a page that succeeded is never re-enqueued — if its bitmap is later evicted from the
- * memory cache it simply loads from disk when its item composes.
+ * passes it, while a page that succeeded is not re-enqueued until [retain] forgets it.
  *
  * Deliberately free of Coil and Compose types: [WarmHandle] is the whole seam, which is what lets the
  * cancellation rules be unit-tested in a module that has no Compose test infrastructure.
@@ -80,11 +79,9 @@ internal class PageWarmer {
     }
 
     /**
-     * Forgets every page outside [keys] — the reader's chapter window slid and those items are gone, so
-     * they can never be enqueued from here again and remembering them only grows the set.
-     *
-     * Cancels their in-flight warms too: a page that has left the item list is one the reader cannot show
-     * without loading it again from scratch, so finishing its download buys nothing.
+     * Forgets every page outside [keys], so one that comes back is warmed again, and cancels its warm if
+     * still in flight. Used when the reader's chapter window slid (those items are gone, and remembering
+     * them only grows the set), and by [PagePrefetch] to scope its decoding warmer to the nearest pages.
      */
     fun retain(keys: Set<String>) {
         cancelOutside(keys)

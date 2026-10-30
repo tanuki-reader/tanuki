@@ -239,6 +239,27 @@ class WasmSourceLoaderTest {
         }
 
     @Test
+    fun `enumerating twice instantiates an unchanged bundle once - a replaced one again - a removed one never`() =
+        runTest {
+            val store = FakeBundleStore("a", "b")
+            val engine = FakeWasmEngine(metas = mapOf("a" to metaWire("a", "A"), "b" to metaWire("b", "B")))
+            val loader = loader(engine, store)
+
+            loader.observeInstalledSources().first()
+            loader.observeInstalledSources().first()
+            assertEquals(2, engine.instantiated.size, "second collection is served from the memo")
+
+            store.writeBundle("a", byteArrayOf(1))
+            assertEquals(listOf("a", "b"), loader.observeInstalledSources().first().map { it.id })
+            assertEquals(1, engine.instantiated.count { it.first == "b" })
+            assertEquals(2, engine.instantiated.count { it.first == "a" }, "the replaced bundle is re-read")
+
+            store.removeBundle("b")
+            assertEquals(listOf("a"), loader.observeInstalledSources().first().map { it.id })
+            assertEquals(3, engine.instantiated.size)
+        }
+
+    @Test
     fun `enumerating installed sources leaves nothing cached`() =
         runTest {
             val ids = listOf("a", "b", "c", "d", "e")

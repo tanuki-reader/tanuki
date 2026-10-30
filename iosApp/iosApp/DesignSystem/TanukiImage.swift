@@ -19,24 +19,28 @@ struct TanukiImage<Placeholder: View>: View {
     @ViewBuilder let placeholder: () -> Placeholder
 
     var body: some View {
-        // ponytail: no resize processor; a full decode of a ~512px cover is cheap. Add
-        // ImageProcessors.Resize at the view's size when the reader brings full-size pages.
-        LazyImage(request: request, transaction: Transaction(animation: TK.Motion.enter)) { state in
-            if let image = state.image {
-                image.resizable().scaledToFill()
-            } else {
-                placeholder()
+        // The size is read off the (placeholder-sized) frame; the request waits for it, so no layout loop.
+        GeometryReader { proxy in
+            LazyImage(request: request(size: proxy.size), transaction: Transaction(animation: TK.Motion.enter)) { state in
+                if let image = state.image {
+                    image.resizable().scaledToFill()
+                } else {
+                    placeholder()
+                }
             }
+            .pipeline(.tanuki)
+            .frame(width: proxy.size.width, height: proxy.size.height)
         }
-        .pipeline(.tanuki)
     }
 
-    private var request: ImageRequest? {
+    private func request(size: CGSize) -> ImageRequest? {
+        guard size.width > 0, size.height > 0 else { return nil }
         guard let url, let parsed = URL(string: url) else { return nil }
         var urlRequest = URLRequest(url: parsed)
         for (name, value) in headers {
             urlRequest.setValue(value, forHTTPHeaderField: name)
         }
-        return ImageRequest(urlRequest: urlRequest)
+        // Decode at the displayed pixel size (`.points` = × screen scale; fill, never upscale), not the source's.
+        return ImageRequest(urlRequest: urlRequest, processors: [.resize(size: size, unit: .points, contentMode: .aspectFill, upscale: false)])
     }
 }

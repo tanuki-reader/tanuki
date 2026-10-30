@@ -118,23 +118,33 @@ private struct ChapterRow: View {
     }
 }
 
+/// A bookmarked page, small, through the page pipeline; an expired source URL leaves the ground.
+struct PageThumbnail: View {
+    let url: String?
+    let headers: [String: String]
+    let localPath: String?
+
+    var body: some View {
+        LazyImage(request: PageRequest.make(url: url, headers: headers, localPath: localPath, width: 120)) { state in
+            if let image = state.image {
+                image.resizable().scaledToFill()
+            } else {
+                Color.tk.surface
+            }
+        }
+        .pipeline(.tanukiPages)
+        .frame(width: 36, height: 50)
+        .clipShape(RoundedRectangle(cornerRadius: TK.Radius.xs, style: .continuous))
+        .accessibilityHidden(true)
+    }
+}
+
 private struct BookmarkRow: View {
     let bookmark: ReaderBookmarkItem
 
     var body: some View {
         HStack(spacing: TK.Space.s3) {
-            // The page itself, small, through the page pipeline; an expired source URL leaves the ground.
-            LazyImage(request: PageRequest.make(url: bookmark.imageUrl, headers: bookmark.imageHeaders, localPath: bookmark.localPath, width: 120)) { state in
-                if let image = state.image {
-                    image.resizable().scaledToFill()
-                } else {
-                    Color.tk.surface
-                }
-            }
-            .pipeline(.tanukiPages)
-            .frame(width: 36, height: 50)
-            .clipShape(RoundedRectangle(cornerRadius: TK.Radius.xs, style: .continuous))
-            .accessibilityHidden(true)
+            PageThumbnail(url: bookmark.imageUrl, headers: bookmark.imageHeaders, localPath: bookmark.localPath)
             VStack(alignment: .leading, spacing: TK.Space.s0_5) {
                 Text(bookmark.chapterName ?? tr("reader_chapter_number", bookmark.chapterNumberLabel ?? "", table: .reader))
                     .tkStyle(.body)

@@ -32,6 +32,8 @@ import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -111,6 +113,14 @@ class WasmSourceLoader(
      */
     private val modules = LinkedHashMap<String, SourceModules>()
 
+    /**
+     * [SourceMeta] per installed bundle, keyed by id and tagged with the bundle's
+     * [SourceBundleStore.generation]: enumerating must not instantiate an unchanged bundle again. Swapped
+     * whole (never mutated), so concurrent collectors at worst both compute an entry.
+     */
+    @Volatile
+    private var metaMemo: Map<String, Pair<Int, SourceMeta>> = emptyMap()
+
     override suspend fun loadSource(id: String): Source = withContext(dispatchers.default) {
         // Instantiating + decoding SOURCE_META both validates the bundle loads and yields display
         // metadata. The local Uuid is minted once, on first load, and reused via getSourceByNativeId
@@ -146,16 +156,29 @@ class WasmSourceLoader(
                 // keep answering calls for a bundle that is no longer on disk. Drop those first, so what
                 // the enumeration below reports and what the loader will actually run agree.
                 evictModulesOutside(ids)
-                // Each installed bundle reports its own metadata via the SOURCE_META export. A source that
-                // fails to load (corrupt bundle, ABI mismatch) is skipped so one bad source can't break
-                // the whole list.
-                ids.mapNotNull { id ->
-                    runCatching {
+                // Each installed bundle reports its own metadata via the SOURCE_META export, asked once per
+                // bundle generation (see [metaMemo]). A source that fails to load (corrupt bundle, ABI
+                // mismatch) is skipped and not memoized, so one bad source can't break the whole list and a
+                // replaced bundle gets another try.
+                val memo = metaMemo
+                val next = HashMap<String, Pair<Int, SourceMeta>>()
+                val metas = ids.mapNotNull { id ->
+                    // Read before the bundle is, so a replacement mid-read leaves a stale generation behind.
+                    val generation = bundleStore.generation(id)
+                    val cached = memo[id]?.takeIf { it.first == generation }
+                    val meta = cached?.second ?: try {
                         SourceCodec.decode<SourceMetaWire>(
                             withTransientModule(id) { it.call(SourceAbi.Exports.SOURCE_META, EMPTY) },
                         ).toDomain()
-                    }.getOrNull()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    }
+                    meta?.also { next[id] = generation to it }
                 }
+                metaMemo = next // also drops uninstalled ids
+                metas
             }.flowOn(dispatchers.default)
 
     override suspend fun fetchMangaList(

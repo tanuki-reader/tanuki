@@ -22,6 +22,9 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TestTimeSource
+import kotlin.time.TimeSource
 
 /**
  * Tests the common half of the Cloudflare interceptor ([cloudflarePlugin]) against a [MockEngine] and a
@@ -194,13 +197,36 @@ class CloudflareInterceptorTest {
         assertEquals(hints, replayHints, "every header the clearance carries must ride on the replay")
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a failed solve is not retried by queued requests until the backoff passes`() = runTest {
+        val released = CompletableDeferred<Unit>()
+        val solver = FakeSolver(result = null, parkUntil = released)
+        val clock = TestTimeSource()
+        val client = clientWith(solver, clock) { respondChallenge() }
+
+        val burst = List(5) { async { client.get("https://protected.example/cover-$it") } }
+        advanceUntilIdle()
+        released.complete(Unit)
+        assertTrue(burst.awaitAll().all { it.status == HttpStatusCode.Forbidden })
+        assertEquals(1, solver.calls, "the dismissed challenge is shown once, not once per request")
+
+        client.get("https://protected.example/again")
+        assertEquals(1, solver.calls, "still inside the backoff")
+
+        clock += 2.minutes
+        client.get("https://protected.example/later")
+        assertEquals(2, solver.calls, "after the backoff an explicit retry solves again")
+    }
+
     private fun clientWith(
         solver: CloudflareChallengeSolver,
+        timeSource: TimeSource = TimeSource.Monotonic,
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ): HttpClient =
         HttpClient(MockEngine) {
             expectSuccess = false
-            install(cloudflarePlugin(solver, CloudflareCookieStore(), TestLogger))
+            install(cloudflarePlugin(solver, CloudflareCookieStore(), TestLogger, timeSource))
             engine { addHandler(handler) }
         }
 

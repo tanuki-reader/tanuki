@@ -110,7 +110,8 @@ internal fun ReaderContent(
                         pagerState.scrollToPage(index)
                     }
                 }
-                PagePrefetch(content.items, pagerState.currentPage, prefetchBudget, ratios)
+                // No [ratios]: the pager sizes a page by the viewport, so only the nearest pages are decoded.
+                PagePrefetch(content.items, pagerState.currentPage, prefetchBudget)
                 PagedReader(
                     items = content.items,
                     pagerState = pagerState,

@@ -72,11 +72,7 @@ private struct BookmarkRowView: View {
 
     var body: some View {
         HStack(spacing: TK.Space.s3) {
-            // The page itself, through TanukiImage (Kotlin fetch, Cloudflare-aware); an expired source URL
-            // leaves the seeded ground.
-            MangaCover(seed: row.chapterId.description, url: row.imageUrl ?? row.localPath.map { "file://\($0)" }, headers: row.imageHeaders, radius: TK.Radius.xs)
-                .frame(width: 36)
-                .accessibilityHidden(true)
+            PageThumbnail(url: row.imageUrl, headers: row.imageHeaders, localPath: row.localPath)
             Text(tr("bookmarks_row", chapter, Int(row.page) + 1, table: .bookmarks))
                 .tkStyle(.body)
                 .foregroundStyle(Color.tk.ink)

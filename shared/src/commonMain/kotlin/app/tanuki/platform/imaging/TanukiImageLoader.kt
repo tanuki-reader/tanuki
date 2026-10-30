@@ -5,6 +5,7 @@ import coil3.PlatformContext
 import coil3.annotation.ExperimentalCoilApi
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
+import coil3.network.DeDupeConcurrentRequestStrategy
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.crossfade
 import io.ktor.client.HttpClient
@@ -100,7 +101,7 @@ private const val DISK_CACHE_MAX_BYTES = 256L * 1024 * 1024
  * @param httpClient the shared source client; not owned here (a process-lived DI singleton), so this
  *   loader never closes it out from under the source layer.
  */
-@OptIn(ExperimentalCoilApi::class) // KtorNetworkFetcherFactory(httpClient = …) and CacheStrategy are experimental.
+@OptIn(ExperimentalCoilApi::class) // KtorNetworkFetcherFactory(httpClient = …), CacheStrategy and the de-dupe are experimental.
 internal fun newTanukiPageImageLoader(
     context: PlatformContext,
     httpClient: HttpClient,
@@ -108,7 +109,16 @@ internal fun newTanukiPageImageLoader(
     ImageLoader
         .Builder(context)
         .components {
-            add(KtorNetworkFetcherFactory(httpClient = { httpClient }, cacheStrategy = { SuccessOnlyCacheStrategy }))
+            add(
+                KtorNetworkFetcherFactory(
+                    httpClient = { httpClient },
+                    cacheStrategy = { SuccessOnlyCacheStrategy },
+                    // One download per page, however many requests want it at once: the reader's disk warm,
+                    // its decode warm once the page comes near, and the page itself when the user outruns
+                    // the network. The waiters then read it from disk.
+                    concurrentRequestStrategy = { DeDupeConcurrentRequestStrategy() }
+                )
+            )
         }
         .memoryCache {
             MemoryCache

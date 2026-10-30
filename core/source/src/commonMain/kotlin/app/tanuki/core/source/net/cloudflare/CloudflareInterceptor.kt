@@ -12,6 +12,9 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.http.HttpHeaders
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /**
  * The Cloudflare interceptor, as a Ktor client plugin installed on the app's **one** shared source
@@ -41,14 +44,16 @@ import kotlinx.coroutines.sync.withLock
  *
  * @param solver the platform browser-engine challenge solver (Android `WebView` / iOS `WKWebView`).
  * @param store per-host clearance cache, so a host is solved once and replayed thereafter.
+ * @param timeSource clock for the failed-solve backoff ([FAILED_SOLVE_BACKOFF]); injectable for tests.
  */
 fun cloudflarePlugin(
     solver: CloudflareChallengeSolver,
     store: CloudflareCookieStore,
     logger: Logger,
+    timeSource: TimeSource = TimeSource.Monotonic,
 ): ClientPlugin<Unit> =
     createClientPlugin("CloudflareInterceptor") {
-        val solves = HostSolveGate()
+        val solves = HostSolveGate(timeSource)
         on(Send) { request ->
             val attempted = applyClearance(request, store)
             val call = proceed(request)
@@ -111,15 +116,34 @@ private const val CLEARANCE_REJECTED = "cloudflare.clearance_rejected"
  * sources and their CDNs) and a `Mutex` is tiny, so reclaiming them would cost more complexity than the
  * memory is worth.
  */
-private class HostSolveGate {
-    private val guard = Mutex()
-    private val locks = mutableMapOf<String, Mutex>()
+private class HostSolveGate(private val timeSource: TimeSource) {
+    private class Host {
+        val lock = Mutex()
+        var failedAt: TimeMark? = null // guarded by [lock]
+    }
 
-    suspend fun <T> forHost(
+    private val guard = Mutex()
+    private val hosts = mutableMapOf<String, Host>()
+
+    /**
+     * Runs [block] (a solve) alone for [host]. Within [FAILED_SOLVE_BACKOFF] of a solve that returned
+     * `null`, returns `null` without running it, so a dismissed challenge isn't re-presented once per
+     * request queued behind it.
+     */
+    suspend fun <T : Any> forHost(
         host: String,
-        block: suspend () -> T
-    ): T = guard.withLock { locks.getOrPut(host) { Mutex() } }.withLock { block() }
+        block: suspend () -> T?
+    ): T? {
+        val entry = guard.withLock { hosts.getOrPut(host) { Host() } }
+        return entry.lock.withLock {
+            if (entry.failedAt?.let { it.elapsedNow() < FAILED_SOLVE_BACKOFF } == true) return@withLock null
+            block().also { entry.failedAt = if (it == null) timeSource.markNow() else null }
+        }
+    }
 }
+
+/** A dismissed/failed solve is not retried for this long: a burst of queued requests must not reopen the WebView once each. */
+private val FAILED_SOLVE_BACKOFF = 45.seconds
 
 /**
  * Merges the stored clearance for the request's host — the `cf_clearance` cookie and the user agent it is
