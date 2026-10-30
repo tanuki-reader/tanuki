@@ -17,7 +17,7 @@ import kotlin.uuid.Uuid
  *
  * Reactive reads use [Flow]; one-shot reads and writes are `suspend`. Naming convention: `observe*`
  * returns a live [Flow], `get*` is a one-shot lookup, and `add`/`update`/`delete` mutate a single
- * manga. Implemented by the data layer and consumed by use cases via Koin.
+ * manga. Implemented by the data layer and consumed by use cases via Metro.
  *
  * @see Manga
  */

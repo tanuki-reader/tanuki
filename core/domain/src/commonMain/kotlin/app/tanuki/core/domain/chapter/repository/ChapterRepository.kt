@@ -8,8 +8,8 @@ import kotlin.uuid.Uuid
 /**
  * Persistence operations for [Chapter]s.
  *
- * Reads are reactive ([Flow]); writes are `suspend`. Implemented by the data layer (SQLDelight) and
- * consumed by feature use cases via Koin. Naming convention: `observe*` returns a live [Flow],
+ * Reads are reactive ([Flow]); writes are `suspend`. Implemented by the data layer (Room) and
+ * consumed by feature use cases via Metro. Naming convention: `observe*` returns a live [Flow],
  * while `add`/`update`/`delete` mutate a single chapter.
  *
  * @see Chapter

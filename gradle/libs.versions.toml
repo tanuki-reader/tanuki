@@ -22,7 +22,6 @@ composeMultiplatform = "1.11.1"
 junit = "4.13.2"
 kotlin = "2.4.20"
 material3 = "1.11.0-alpha07"
-# Material Icons (Rounded) for Android screens. 1.7.3 is the last JetBrains published; the icon set is frozen.
 coroutines = "1.11.0"
 ktor = "3.5.1"
 datetime = "0.8.0"

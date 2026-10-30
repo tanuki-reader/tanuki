@@ -59,8 +59,10 @@ struct RootView: View {
     }
 }
 
-/// The tabs, in `TopLevelDestination.entries` order. A Swift enum because `TabView` selection and the
-/// path dictionary need a `Hashable` key, and the titles/icons are the iOS dialect's own.
+/// The tabs, in the iOS bar's order: Library, Activity, Home, Settings, then the search tab. Not
+/// `TopLevelDestination.entries` order (Android's bar is Library, Home, Activity, Settings, Search). A Swift
+/// enum because `TabView` selection and the path dictionary need a `Hashable` key, and the titles/icons are
+/// the iOS dialect's own.
 private enum TabKey: CaseIterable {
     case library, activity, home, settings, search
 

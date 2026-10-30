@@ -18,7 +18,7 @@ interface DispatcherProvider {
     /** CPU-bound work (sorting, parsing, mapping). Backed by [Dispatchers.Default]. */
     val default: CoroutineDispatcher
 
-    /** Blocking I/O — SQLDelight/disk/network. Backed by [IO]. */
+    /** Blocking I/O — database/disk/network. Backed by [IO]. */
     val io: CoroutineDispatcher
 
     /** The platform main/UI thread. Backed by [Dispatchers.Main]. */

@@ -23,6 +23,9 @@ toward the Mihon feature set incrementally. A previous, more fully-scaffolded at
 ## Build & Run
 
 ```bash
+# Once per clone: the tanuki-sources submodule (settings.gradle.kts refuses to configure without it)
+git submodule update --init
+
 # Android debug build
 ./gradlew :androidApp:assembleDebug
 
@@ -31,19 +34,32 @@ toward the Mihon feature set incrementally. A previous, more fully-scaffolded at
 # framework through SKIE. No Compose ships in it.
 ```
 
+**Prerequisites.** Android SDK 36; Gradle provisions its own daemon JDK (Corretto 21,
+`gradle/gradle-daemon-jvm.properties`). iOS also needs:
+- **Xcode 26** (deployment target iOS 26).
+- **Rust via rustup** + `rustup target add aarch64-apple-ios aarch64-apple-ios-sim`: `:core:source`'s wasmi
+  cinterop builds `native/wasmi-cabi` with `~/.cargo/bin/cargo` for each iOS target, and doesn't skip without
+  it. Android-only work needs no Rust: the WASM test-fixture crates (and the tests using them) skip without cargo.
+- **Sentry Cocoa via SPM, before Gradle links the framework:** open `iosApp` in Xcode once so SPM resolves it
+  into DerivedData. The Sentry KMP plugin links it from there; without it the iOS link fails.
+- **Command-line `xcodebuild`:** use `-destination 'generic/platform=iOS Simulator' ARCHS=arm64
+  ONLY_ACTIVE_ARCH=YES`. Gradle builds arm64 only, and the generic destination otherwise asks for x86_64 too.
+
+CI (`.github/workflows/ci.yml`, macOS) runs `:androidApp:assembleDebug testAndroidHostTest
+compileKotlinIosSimulatorArm64`. It doesn't link the iOS framework, build the Xcode app or run iOS tests.
+
 ## Test
 
 ```bash
-# Common + Android host tests
-./gradlew :sharedUI:testAndroidHostTest :sharedLogic:testAndroidHostTest
+# Common + Android host tests, every module (what CI runs). One module: ./gradlew :core:source:testAndroidHostTest
+./gradlew testAndroidHostTest
 
-# iOS tests (simulator)
-./gradlew :sharedLogic:iosSimulatorArm64Test
+# iOS tests (simulator), per module
+./gradlew :core:domain:iosSimulatorArm64Test
 ```
 
-When adding tests, the `kotlin-test-generator` skill follows this project's conventions
-(kotest + coroutine patterns). Source sets: `commonTest` for shared, `androidHostTest` /
-`iosTest` for platform-specific.
+Tests use `kotlin.test` + `kotlinx-coroutines-test` (`runTest`); there is no kotest. Source sets:
+`commonTest` for shared, `androidHostTest` / `iosTest` for platform-specific.
 
 ---
 
@@ -72,18 +88,20 @@ This reverses the earlier "one Compose UI on both platforms" decision.
 - **Swift ↔ Kotlin bridge: SKIE.** `StateFlow`/`Flow` arrive in Swift as `AsyncSequence`, sealed types as
   exhaustive Swift enums (`onEnum(of:)`), `suspend` functions as `async`. Don't hand-write Flow wrappers
   or callback adapters; don't add KMP-NativeCoroutines alongside it.
-- **Each iOS screen** is a SwiftUI `View` plus a small `@Observable` Swift holder that owns the Kotlin
-  ViewModel, iterates its `uiState` in a `.task { for await state in vm.uiState { … } }`, forwards user
-  actions to the ViewModel's methods, and calls `clear()` when the screen is torn down. No presentation
-  logic in Swift — if Swift needs to compute it, it belongs in the ViewModel.
+- **Each iOS screen** is a SwiftUI `View` holding the one generic `ScreenModel<VM, S>`
+  (`iosApp/iosApp/Presentation/ScreenModel.swift`); there are no per-screen holder classes. It creates the
+  Kotlin ViewModel lazily inside a `ScreenScope`, mirrors `uiState` into `state` while the screen's
+  `.task { await model.observe() }` runs, exposes `vm` for forwarding user actions, and its `deinit` closes
+  the scope, which clears the ViewModel. No presentation logic in Swift — if Swift needs to compute it, it
+  belongs in the ViewModel.
 - **What is native per platform:** screens, components, navigation rendering, icons, motion, strings
   presentation, platform chrome. Once a slice is migrated, no composable renders on iOS for it.
 - **Images on iOS** go through `TanukiImage` only (Nuke over the Kotlin `ImageBridge`): Kotlin does the
   fetch (Cloudflare-aware Ktor client) and the disk cache, and Nuke does decoding and the memory cache.
   Never load a remote image with `URLSession`/`AsyncImage`: it bypasses the Cloudflare solve and the
   source's headers.
-- iOS-specific non-UI code (headless `WKWebView`, WASM engine binding) stays in `iosMain` via
-  `expect`/`actual`, exactly as before.
+- iOS-specific non-UI code stays in Kotlin `iosMain`: the WASM engine binding (`expect`/`actual`) and the
+  `WKWebView` that the SwiftUI `SiteSessionLayer` mounts (`SiteSessionBrowser`).
 
 ---
 
@@ -110,17 +128,21 @@ shared module with a clear responsibility, so don't over-modularize.
 > | `:shared` | app shell: Metro `AppGraph`, `AppStartup`, platform bindings, the iOS framework (`ScreenScope`, `ImageBridge`); Android's Compose shell (`App`, `NavHost`, `SiteSessionHost`) in `androidMain` | Android only |
 > | `:core:domain` | models, repository interfaces, use cases, `DispatcherProvider`/`Logger` | no |
 > | `:core:data` | Room entities/DAOs + repository implementations | no |
-> | `:core:navigation` | `Destination`, `NavEvent`, `NavCommand`, `AppNavigator` | no |
+> | `:core:navigation` | `Destination` (`TopLevelDestination` tabs + leaf routes), `NavEvent`. Also `AppNavigator`/`NavCommand`, which nothing binds or collects (dead; audit §4e proposes deleting them) | no |
 > | **`:core:presentation`** | **`TanukiViewModel`** + **`StateViewModel<S>`** — the base classes every screen's ViewModel extends | no |
 > | `:core:source` | WASM source runtime + Cloudflare/session networking | no |
-> | `:features:<x>` | one per slice — that slice's Compose screens (Android-only target) | yes |
+> | `:core:metadata` | series-metadata providers (`AniListProvider`, `MangaDexProvider`, behind `:core:domain`'s `MetadataProvider`) on their own plain Ktor client, no source plugins | no |
+> | `:features:<x>` | one per slice — that slice's Compose screens (Android-only target). Slices: activity, bookmarks, downloads, home, library, manga, reader, search, settings, source | yes |
 > | `:features:<x>:logic` | that slice's ViewModels and Swift-facing state, exported to the iOS framework | no |
 > | `:assets:designSystem` | the Compose design system — **Android dialect** of the Tanuki Design System (Android-only target) | yes |
 >
-> There is **no `:sharedLogic` / `:sharedUI` split** — those names in this doc and below are the **target**
-> vocabulary. They map onto the Compose-free `:core:*` and `:features:<x>:logic` modules (the `sharedLogic`
-> role, compiler-enforced: none may depend on Compose) and the Android-only Compose modules `:features:<x>`,
-> `:assets:designSystem` and `:shared`'s `androidMain` (the `sharedUI` role).
+> There is **no `:sharedLogic` / `:sharedUI` split** — those names (now only in the tree below) are the
+> **target** vocabulary. They map onto the Compose-free `:core:*` and `:features:<x>:logic` modules (the
+> `sharedLogic` role, compiler-enforced: none may depend on Compose) and the Android-only Compose modules
+> `:features:<x>`, `:assets:designSystem` and `:shared`'s `androidMain` (the `sharedUI` role).
+
+The tree below is the **original target layout**, kept for the layering it shows. It is not the real tree
+(the table above is), and its slice names predate the real ones.
 
 ```
 sharedLogic/   (KMP — ALL platforms, NEVER imports Compose)
@@ -150,18 +172,19 @@ iosApp/        (Xcode — native SwiftUI; imports the shared framework, SKIE-enh
 
 ### Presentation pattern: MVVM (not MVI)
 
-Each feature has a **ViewModel** that lives in `sharedLogic` (Compose-free) and exposes immutable UI
-state as a `StateFlow<XxxUiState>`, with plain methods for user actions (`onSearch()`, `onRefresh()`).
+Each feature has a **ViewModel** that lives in its Compose-free `:features:<x>:logic` module and exposes
+immutable UI state as a `StateFlow<XxxUiState>`, with plain methods for user actions (`onSearch()`,
+`onRefresh()`).
 
-- **Why in `sharedLogic` and not `sharedUI`:** keeping ViewModels Compose-free preserves the boundary
-  rule (`sharedLogic` never imports Compose), lets presentation logic be unit-tested without a Compose
+- **Why in `:logic` and not the Compose module:** keeping ViewModels Compose-free preserves the boundary
+  rule (Compose-free modules never import Compose), lets presentation logic be unit-tested without a Compose
   runtime, and is what lets **SwiftUI consume the same ViewModels** — presentation logic is written once,
   even though each platform draws its own screens.
 - Use the KMP `ViewModel` from `androidx.lifecycle.viewmodel` (already a dependency) so both platforms
   get lifecycle scoping for free.
 - **Android:** Compose screens collect state with `collectAsStateWithLifecycle()` and call ViewModel
-  methods. **iOS:** SwiftUI observes `uiState` through SKIE's `AsyncSequence` in an
-  `@Observable` holder and calls the same methods (see "Platform UI split"). No reducers/intents/MVI
+  methods. **iOS:** SwiftUI observes `uiState` through SKIE's `AsyncSequence` in the screen's
+  `ScreenModel` and calls the same methods (see "Platform UI split"). No reducers/intents/MVI
   machinery on either side.
 - **Keep ViewModel APIs Swift-friendly:** UI state as data classes / sealed interfaces (SKIE turns them
   into enums), actions as plain methods with simple parameters, no Compose types (`Color`, `ImageVector`,
@@ -170,7 +193,8 @@ state as a `StateFlow<XxxUiState>`, with plain methods for user actions (`onSear
 - **Every ViewModel extends `TanukiViewModel`** (`:core:presentation`) rather than `ViewModel` directly.
   The base owns what every screen repeats — don't re-declare any of it:
   - `navEvents` + `navigateTo(destination)` / `navigateBack()` for screen-scoped navigation (a leaf
-    pushed onto the current tab). Cross-tab jumps and deep links still go through `AppNavigator`.
+    pushed onto the current tab). There is no cross-tab/deep-link path yet: `AppNavigator` exists but
+    nothing binds or collects it.
   - `dispatcher` and `logger`, taken as constructor parameters the subclass forwards to `super`.
   - `tag` — defaults to the class's `simpleName`; used by the logging helpers.
   - `Flow<T>.asState(initial)` for a `StateFlow` derived straight from a domain flow, and
@@ -214,25 +238,29 @@ state as a `StateFlow<XxxUiState>`, with plain methods for user actions (`onSear
 ### Navigation: shared contract, native rendering
 
 Single-activity on Android; a SwiftUI `App` on iOS. The **set of destinations is defined once in
-`sharedLogic`** as a serializable sealed type; each platform renders it natively.
+`:core:navigation`** as serializable types under a sealed `Destination`; each platform renders it natively.
 
 ```kotlin
-// sharedLogic — the ONE definition of what screens exist
-@Serializable
-sealed interface Destination {
-    @Serializable data object Library : Destination
-    @Serializable data class MangaDetail(val mangaId: Long) : Destination
-    @Serializable data class Reader(val chapterId: Long) : Destination
-    @Serializable data object Settings : Destination
+// :core:navigation, Destination.kt — the ONE definition of what screens exist
+sealed interface Destination
+sealed interface TopLevelDestination : Destination {   // the tabs; `entries` is Android's bar order
+    @Serializable data object Library : TopLevelDestination
+    @Serializable data object Home : TopLevelDestination
+    // … Activity, Settings, Search
 }
+@Serializable data class MangaDetail(val mangaId: Uuid) : Destination
+@Serializable data class Reader(val mangaId: Uuid, val chapterId: Uuid, val page: Int? = null) : Destination
+// … other leaves: SourceBrowse, Downloads, Settings*, …
+
 // ViewModels express navigation as intent, not mechanics:
-sealed interface NavEvent { data class Go(val to: Destination) : NavEvent; data object Back : NavEvent }
+sealed interface NavEvent { data class NavTo(val destination: Destination) : NavEvent; data object NavBack : NavEvent }
 ```
 
-- **Android:** **Jetpack Navigation Compose**; a single `NavHost` switches over `Destination`.
-- **iOS:** a `TabView` (Liquid Glass tab bar) whose tabs each own a `NavigationStack`; a
-  `NavigationPath` of `Destination` values, rendered with `.navigationDestination` and an exhaustive
-  `switch onEnum(of: destination)`.
+- **Android:** **Jetpack Navigation Compose**; a single `NavHost` (`TanukiNavHost`) switches over `Destination`.
+- **iOS:** a `TabView` (Liquid Glass tab bar) whose tabs each own a `NavigationStack` over a `[Route]` path
+  (`Route` wraps a Kotlin `Destination` to make it `Hashable`, `Navigation/NavEvents.swift`), rendered with
+  `.navigationDestination(for: Route.self)` and `DestinationView`'s exhaustive `switch onEnum(of:)`. The
+  `.navEvents(vm.navEvents, path:)` modifier performs a ViewModel's `NavTo`/`NavBack` on that path.
 - Navigation *intent* lives in shared ViewModels (`NavEvent`); each platform's navigator performs the
   push/pop. Routes and params are defined once in `Destination`, so they cannot drift; a new destination
   is not done until both platforms render it.
@@ -246,8 +274,8 @@ sealed interface NavEvent { data class Go(val to: Destination) : NavEvent; data 
 3. `domain` owns **interfaces**, `data` owns **implementations**; features depend on interfaces, wired
    by **Metro** (see `di/AppGraph.kt`, `AppBindings.kt`). This is what keeps the WASM loader and `data`
    layer swappable.
-4. `sharedLogic` **never imports Compose** — discipline (or a Konsist/lint rule), since packages can't
-   enforce it the way module boundaries can.
+4. The Compose-free modules (`:core:*`, `:features:<x>:logic`) **never depend on Compose** — the module
+   boundary enforces it: none declares a Compose dependency, so a Compose import doesn't compile.
 5. Only Compose-free modules are exported to the iOS framework. Swift never sees a Compose type.
 
 ### When to split a package into its own Gradle module
@@ -263,12 +291,12 @@ togglable. Natural first split: `:core`, `:domain`, `:data`, `:source`, then `:f
 |---|---|
 | Database | Room KMP  |
 | Networking | Ktor (replaces OkHttp in shared code) |
-| Android UI | Jetpack Compose + Material 3 (`sharedUI`, `:assets:designSystem`) |
+| Android UI | Jetpack Compose + Material 3 (`:features:<x>`, `:assets:designSystem`) |
 | iOS UI | SwiftUI on iOS 26 with Liquid Glass (`iosApp`) — native, not Compose |
 | Swift ↔ Kotlin bridge | SKIE (Flow → AsyncSequence, sealed → enum, suspend → async) |
-| iOS WebView (Cloudflare) | `WKWebView` headless via `expect`/`actual` — not part of the Compose UI tree |
+| Cloudflare / login browser | a real, full-size browser at the app root over the shared `SiteSessionViewModel`: Android `WebView` in Compose `SiteSessionHost`, iOS `WKWebView` (`SiteSessionBrowser`) in SwiftUI `SiteSessionLayer`. Not headless |
 | Extensions (both platforms) | WASM source runtime — single shared mechanism, no JSCore, no APK loader |
-| Presentation | MVVM — `ViewModel` + `StateFlow<UiState>` in `sharedLogic` (Compose-free, consumed by both UIs), no MVI |
+| Presentation | MVVM — `ViewModel` + `StateFlow<UiState>` in `:features:<x>:logic` (Compose-free, consumed by both UIs), no MVI |
 | DI | Metro (KMP-compatible) |
 | Async | Kotlin Coroutines + Flow |
 
@@ -334,7 +362,7 @@ Portuguese (pt-BR)** for now, more later. No hardcoded display copy.
   — never an inline display literal. Dynamic values go through format args
   (`stringResource(Res.string.show_n_titles, n)`), not string concatenation; counts use
   `pluralStringResource(...)`.
-- **Strings needed in `sharedLogic` (Compose-free ViewModels):** do not resolve text there, and don't
+- **Strings needed in Compose-free ViewModels (`:features:<x>:logic`):** do not resolve text there, and don't
   put `StringResource` in UI state either (Swift can't resolve it). Expose *meaning* — an enum or sealed
   type (`DownloadError.NoNetwork`), counts, ids — and let each platform's UI map it to localized copy.
   Keep raw display `String`s out of ViewModels.
@@ -355,16 +383,19 @@ host functions, module handles) through it.** The interface stays runtime-agnost
 can be swapped per platform via a single DI binding, with all UI/domain code unaffected.
 
 ```kotlin
-// commonMain
+// :core:domain, app.tanuki.core.domain.source.SourceLoader — ids are source-native strings, not Uuids
 interface SourceLoader {
     suspend fun loadSource(id: String): Source
-    suspend fun listSources(): List<SourceMeta>
-    suspend fun fetchMangaList(sourceId: String): List<Manga>
+    fun observeInstalledSources(): Flow<List<SourceMeta>>
+    suspend fun fetchMangaList(sourceId: String, listing: SourceListing? = null, query: String? = null, page: Int = 1): MangaPage
+    suspend fun fetchSourceHome(sourceId: String): SourceHome? = null
+    suspend fun fetchMangaDetails(sourceId: String, mangaKey: String): MangaListing
+    suspend fun fetchChapterList(sourceId: String, mangaKey: String): List<ChapterListing>
     suspend fun fetchChapterPages(sourceId: String, chapterId: String): List<Page>
 }
 ```
 
-Implementation: a single `WasmSourceLoader` whose engine binding is provided per platform
+Implementation: a single `WasmSourceLoader` (`:core:source`) whose engine binding is provided per platform
 (`expect`/`actual`) — Android and iOS share the same loader and the same `.wasm` sources.
 
 ---
@@ -381,10 +412,15 @@ HTTP Request → CloudflareInterceptor
    └─ CF challenge (403/503) → WebView solves it, extracts cf_clearance cookie → retry with cookie
 ```
 
-- **Android:** `android.webkit.WebView` (Chromium)
-- **iOS:** `WKWebView` driven headlessly (offscreen) via `expect`/`actual` — it solves the challenge;
-  it is not part of any UI tree (a headless platform binding in `iosMain`, independent of SwiftUI)
-- Interceptor logic lives in `commonMain`; the WebView is injected via `expect`/`actual`.
+- The interceptor (`CloudflareInterceptor`, a Ktor plugin) lives in `:core:source` commonMain; its solver
+  (`InteractiveCloudflareSolver`) suspends on `SiteSessionCoordinator` until the app's session layer
+  resolves it. That layer is a **real, full-size browser at the app root**, driven by the shared
+  `SiteSessionViewModel`: it first solves silently, laid out and painting but z-ordered behind the app,
+  and is revealed if the challenge needs the user. Never headless or zero-size: Turnstile doesn't clear
+  unless it paints (`docs/decisions.md`, 2026-07-30 and 2026-08-22).
+- **Android:** `android.webkit.WebView` (Chromium) in the Compose `SiteSessionHost` (`:shared` androidMain).
+- **iOS:** `WKWebView` (`SiteSessionBrowser`, `:shared` iosMain) mounted by the SwiftUI `SiteSessionLayer`,
+  which `RootView` keeps behind the tabs.
 - **Independent of the extension runtime** — the interceptor and the WASM source loader are separate
   concerns. Don't couple the two.
 
@@ -397,29 +433,35 @@ repo at runtime, and executed in an embedded WASM runtime. The same `.wasm` arti
 on Android and iOS — only the engine binding differs per platform (`expect`/`actual`).
 
 This is a deliberate single-track decision: **no JSCore, no APK loader.** Aidoku
-(https://github.com/Aidoku/Aidoku) is the closest reference for the WASM source model. Picking the
-concrete embedded runtime (e.g. a Kotlin/Native-friendly engine on iOS, and the JVM/Android engine)
-and defining the WASM ABI are the first real design tasks for this subsystem.
+(https://github.com/Aidoku/Aidoku) is the closest reference for the WASM source model. The engines are
+chosen and built: **Chicory** (pure-JVM interpreter) on Android and **wasmi** on iOS (via the C shim
+`native/wasmi-cabi` + cinterop), both behind `WasmEngine` and bound by `provideWasmEngine()`
+(`:core:source` `runtime/`). The ABI's host half is `:core:source`'s `abi/` package (`SourceAbi`,
+versioned; the host runs `MIN_SUPPORTED..VERSION`); the guest half is `native/tanuki-sources/source-api`
+(`abi.rs`, `wire.rs`). Guest limits are part of the runtime contract: each instance gets at most 256 MiB of
+linear memory (`GUEST_MEMORY_LIMIT_BYTES`) and each call a CPU budget (each engine meters it its own way);
+a guest past either fails with `limit_exceeded` (`runtime/WasmEngine.kt`).
 
 ### Source ecosystem & naming (what the umbrella does and doesn't cover)
 
-Keep three layers distinct — only the middle one carries the `app.tanuki` umbrella:
+Keep three layers distinct — only the middle one carries the Tanuki umbrella:
 
 | Layer | What | Naming |
 |---|---|---|
 | The app | the reader | `app.tanuki` |
-| **Source SDK / `source-api`** | the contract sources compile against (`Source`, `Manga`, `Page`, the WASM ABI) — a published artifact | `app.tanuki.source.api` |
+| **Source SDK / `source-api`** | the contract sources compile against (the `Source` trait, the ABI, the wire types) — a Rust crate in `tanuki-sources/source-api`, linked by path, not published | crate `tanuki-source-api` |
 | A **source implementation** | the actual MangaDex/etc. source, compiled to `.wasm` | **its own identity — NOT forced under `app.tanuki`** |
 
 - A `.wasm` binary has **no JVM package** — it's identified by an **ABI** + a **string source ID** (e.g.
   `"mangadex"`) in metadata, not a package name. So source repos are not `app.tanuki.*`.
-- A JVM-style package only exists if a source is written in **Kotlin/Wasm**, and then it's the *author's*
-  choice; the source merely **depends on** `app.tanuki.source.api`. (Sources may also be Rust / AssemblyScript
-  — then there's no package at all, like Aidoku.)
-- **First-party** sources the org maintains may live under `app.tanuki.source.<name>` (its own content);
-  **third-party** sources use their own namespace (`io.github.<author>.*`) and just link the SDK.
-- What unifies the ecosystem is the **GitHub org**, not the package: e.g. `tanuki/tanuki` (app),
-  `tanuki/source-api` (SDK), `tanuki/sources` (first-party WASM sources), `tanuki/source-cli` (tooling).
+- Sources are written in a language that compiles to linear-memory WASM (Rust today), so there's no package
+  at all, like Aidoku. Kotlin/Wasm can't be a source: it compiles to WasmGC, which Chicory and wasmi can't
+  run (`native/tanuki-sources/README.md`).
+- **First-party** sources are the `tanuki-source-<name>` crates in `tanuki-sources/sources/`; **third-party**
+  sources use their own names and just link the SDK.
+- What unifies the ecosystem is the **GitHub org** `tanuki-reader`, not the package: `tanuki-reader/tanuki`
+  (this app) and `tanuki-reader/tanuki-sources` (the SDK, the first-party sources and the `xtask` repo
+  tooling; submodule at `native/tanuki-sources`). There is no separate SDK or CLI repo.
 
 ---
 
@@ -448,7 +490,7 @@ Keep three layers distinct — only the middle one carries the `app.tanuki` umbr
 - Don't expose Compose types (`Color`, `ImageVector`, `StringResource`, `@Composable` lambdas) from
   ViewModels or anything exported to the iOS framework.
 - Don't hand-write Flow/suspend bridges for Swift — SKIE handles them.
-- Don't define routes per-platform — destinations live once in `sharedLogic` (`Destination` sealed type);
+- Don't define routes per-platform — destinations live once in `:core:navigation` (`Destination` sealed type);
   only their rendering is per-platform.
 - Don't extend `ViewModel` directly, and don't re-declare a `navEvents` channel, a `stateIn` timeout, or
   a `withContext(dispatcher.io)` wrapper in a ViewModel — extend `TanukiViewModel` and use what it owns
@@ -469,9 +511,13 @@ Keep three layers distinct — only the middle one carries the `app.tanuki` umbr
   entries (see "Localization"). No inline display literals in Compose (use `stringResource(Res.string.…)`)
   or in SwiftUI.
 - Don't put dependency versions inline in build files — add them to `gradle/libs.versions.toml`.
-- Don't put shared build config in module build files — extend the `gradle/build-logic` convention
-  plugins (`tanuki.*`) instead; SDK/JVM levels live in `Config.kt`.
-- Don't invert module dependencies (`sharedLogic` must not depend on `sharedUI` or the apps).
+- Don't hardcode SDK levels in a module build file — read them from `gradle/libs.versions.toml`
+  (`android-compileSdk` / `-minSdk` / `-targetSdk`). There are no convention plugins (no `build-logic` /
+  `buildSrc`): each module's `build.gradle.kts` is self-contained and sets its own JVM target.
+  minSdk is 36 because below Android 16 there's no Ed25519 provider for source-repo signature checks;
+  lowering it needs a bundled verifier.
+- Don't invert module dependencies (the Compose-free `:core:*` / `:features:<x>:logic` modules must not
+  depend on the Compose modules, `:shared` or the apps).
 - Don't couple the Cloudflare interceptor to the extension loader — they are independent.
 - Don't break the Android build when adding iOS code; keep both targets green.
 
@@ -483,7 +529,6 @@ Keep three layers distinct — only the middle one carries the `app.tanuki` umbr
 - Mihon upstream: https://github.com/mihonapp/mihon
 - Aidoku (primary WASM extension reference): https://github.com/Aidoku/Aidoku
 - Suwatte (illustrates the iOS Cloudflare problem JSCore readers hit): https://github.com/suwatte
-- Compose Multiplatform WebView (Android in-app webview): https://github.com/KevinnZou/compose-webview-multiplatform
 - SKIE (Kotlin↔Swift bridge for the SwiftUI app): https://skie.touchlab.co
 - Apple Liquid Glass (implemented natively in the iOS app): https://developer.apple.com/documentation/technologyoverviews/liquid-glass
 - SF Symbols: https://developer.apple.com/sf-symbols/
