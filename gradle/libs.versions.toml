@@ -4,7 +4,7 @@
 # regress?" answerable. iosApp/Configuration/Config.xcconfig carries MARKETING_VERSION and must be kept
 # in step — xcconfig cannot read the version catalog.
 tanuki = "1.0"
-agp = "9.1.1"
+agp = "9.3.3"
 android-compileSdk = "36"
 # 36, not lower: below it Android has no Ed25519 provider, which repo verification needs (see cryptography).
 android-minSdk = "36"
