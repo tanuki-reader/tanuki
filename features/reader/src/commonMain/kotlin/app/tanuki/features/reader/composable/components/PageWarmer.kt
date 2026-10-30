@@ -1,8 +1,6 @@
 package app.tanuki.features.reader.composable.components
 
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.remember
 
 /** A warm that has been handed to the image loader and can still be called off. */
 internal fun interface WarmHandle {
@@ -99,6 +97,3 @@ internal class PageWarmer {
         cancelOutside(emptySet())
     }
 }
-
-@Composable
-internal fun rememberPageWarmer(): PageWarmer = remember { PageWarmer() }

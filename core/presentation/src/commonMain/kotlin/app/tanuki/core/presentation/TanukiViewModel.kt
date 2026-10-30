@@ -51,9 +51,9 @@ import kotlin.coroutines.cancellation.CancellationException
  *    writes, nothing to project from.
  *  - **The reader's state *is* derived** — every one of its three states comes out of one pipeline, and
  *    that pipeline's `onEach` is the only writer of its `uiState`. What doesn't fit is [asState] itself,
- *    in three ways. It maps on [DispatcherProvider.default], and the reader's re-anchor bookkeeping is
+ *    in three ways. It maps on [DispatcherProvider.default], and the reader's jump bookkeeping is
  *    mutated from both the pipeline and the main thread, so the hop would make those an unsynchronised
- *    pair. Its scroll commands must be computed *after* the state is published, and a subclass's `state`
+ *    pair. Its jump commands must be computed *after* the state is published, and a subclass's `state`
  *    flow sits upstream of `stateIn`, where nothing has published yet. And `WhileSubscribed` would stop
  *    and reseed a stateful `scan` it depends on, for a route-scoped screen that is visible for its whole
  *    life and so saves nothing by stopping.

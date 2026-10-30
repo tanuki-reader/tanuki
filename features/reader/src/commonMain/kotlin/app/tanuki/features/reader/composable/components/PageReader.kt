@@ -16,7 +16,7 @@ import app.tanuki.features.reader.viewmodel.ReaderItem
  * list is re-indexed under it — a chapter's pages inserted above the viewport, or the chapter two behind
  * evicted. A pager restores its position by key during measure exactly as the webtoon `LazyColumn` does,
  * but only when it is *given* keys; without them it holds an index, and every window shift would jump.
- * `ReaderCommand.Reanchor` stays as the fallback for shifts Compose's key→index lookup cannot see.
+ * `PinOnReindex` (in `ReaderContent`) covers the shifts Compose's key→index lookup cannot see.
  */
 @Composable
 internal fun PagedReader(

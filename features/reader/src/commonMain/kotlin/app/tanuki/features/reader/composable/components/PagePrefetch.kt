@@ -75,9 +75,7 @@ internal fun PagePrefetch(
     }
 
     LaunchedEffect(focusedIndex, items, decodeSize, budget) {
-        val forward = items.pagesFrom(focusedIndex + 1, step = 1, limit = budget.ahead)
-        val backward = items.pagesFrom(focusedIndex - 1, step = -1, limit = budget.behind)
-        val window = forward + backward
+        val window = budget.pagesAround(items, focusedIndex)
 
         val keep = window.mapTo(HashSet(window.size + 1)) { it.key }
         items.getOrNull(focusedIndex)?.let { keep += it.key }
@@ -105,22 +103,4 @@ internal fun PagePrefetch(
             }
         }
     }
-}
-
-/** The next [limit] pages walking from [start] in direction [step], skipping transition slides. Every page
- *  that reaches the reader has somewhere to fetch from — `GetReaderPages` drops the ones that do not — so
- *  there is nothing else to filter out here. */
-private fun List<ReaderItem>.pagesFrom(
-    start: Int,
-    step: Int,
-    limit: Int
-): List<ReaderItem.PageItem> {
-    val found = mutableListOf<ReaderItem.PageItem>()
-    var index = start
-    while (index in indices && found.size < limit) {
-        val item = this[index]
-        if (item is ReaderItem.PageItem) found += item
-        index += step
-    }
-    return found
 }

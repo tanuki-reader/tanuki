@@ -1,18 +1,20 @@
 package app.tanuki.features.reader.viewmodel
 
+import app.tanuki.core.domain.chapter.model.Chapter
+import app.tanuki.core.domain.chapter.model.PageImage
 import app.tanuki.core.domain.chapter.model.ReaderPage
 import kotlin.uuid.Uuid
 
 /**
  * The reader's sliding window: which chapter is being read, whose pages are held, and which fetches are
- * in flight. One value rather than three flows, because the index and the page cache must never be
- * observed apart.
+ * in flight. One value rather than three flows, because the current chapter and the page cache must never
+ * be observed apart.
  *
  * The asymmetry that forces it: a cache *larger* than the window implies is harmless — that is simply a
  * window that has not been trimmed yet. A cache *smaller* than it implies is not: dropping the chapter
- * the viewport is standing in makes `buildItems` return an empty list, which the UI renders as a "no
- * pages" empty state in the middle of a read. Holding both in one value makes that unrepresentable,
- * since every transition below leaves a consistent pair.
+ * the viewport is standing in makes [items] return an empty list, which the UI renders as a "no pages"
+ * empty state in the middle of a read. Holding both in one value makes that unrepresentable, since every
+ * transition below leaves a consistent pair.
  *
  * ## Why a chapter id and not a position
  *
@@ -24,29 +26,29 @@ import kotlin.uuid.Uuid
  *
  * ## What is retained, and when
  *
- * At most three chapters — [RADIUS] on either side of [index], i.e. previous · current · next. Two rules
- * keep that honest:
+ * At most three chapters — [RADIUS] on either side of the current one, i.e. previous · current · next.
+ * Two rules keep that honest:
  *
- * - **Moving and evicting are separate transitions.** [movedTo] only moves; [evicted] only drops. They
- *   are split because the index moves *mid-gesture*, not on settle: a pager's `currentPage` flips once a
- *   drag passes the snap halfway point, and a strip's `firstVisibleItemIndex` changes throughout a fling.
- *   Evicting on the move would pull items out from above a viewport the user still has a finger on. So
- *   the ViewModel evicts only once the index has been quiet for `EVICT_QUIET_MS` and the viewport has
- *   stopped scrolling (a quiet index alone isn't a parked reader: a strip fling runs on through the new
- *   chapter), which also makes oscillating across a boundary free — it never drops what it is about to
- *   need again.
+ * - **Moving and evicting are separate transitions** — this is the reader's quiet-period rule, stated
+ *   once here. [movedTo] only moves; [evicted] only drops. They are split because the current chapter
+ *   moves *mid-gesture*, not on settle: a pager's `currentPage` flips once a drag passes the snap halfway
+ *   point, and a strip's first visible item changes throughout a fling. Evicting on the move would pull
+ *   items out from above a viewport the user still has a finger on. So the ViewModel evicts only once
+ *   the chapter has been quiet for `EVICT_QUIET_MS` *and* the viewport has stopped scrolling (a quiet
+ *   chapter alone isn't a parked reader: a strip fling runs on through the new chapter), which also makes
+ *   oscillating across a boundary free — it never drops what it is about to need again.
  * - **[withPages] ignores an insert from outside the radius.** A fetch started before the window moved
  *   on must not put the chapter back, or the window would grow by one every time the user out-ran a load.
  *
- * ## The invariant `buildItems` depends on
+ * ## The invariant [items] depends on
  *
- * The retained chapters stay **contiguous**, which is what lets `buildItems` recover the run by walking
- * outward from [index]. Loads only ever expand the run from the current chapter, and [evicted]
- * intersects a contiguous set with an interval that contains [index] — still contiguous. Note this is
- * *not* the invariant the reader used to rely on ("the list only grows"): a forward crossing now removes
- * the chapter behind, so item indices shift down and the viewport has to be re-anchored.
+ * The retained chapters stay **contiguous**, which is what lets [items] recover the run by walking outward
+ * from the current chapter. Loads only ever expand the run from the current chapter, and [evicted]
+ * intersects a contiguous set with an interval that contains it — still contiguous. A forward crossing
+ * removes the chapter behind, so item indices shift down under the viewport; the layouts hold their place
+ * by item key (Compose's `PinOnReindex`, SwiftUI's re-anchor in `ReaderScreen.swift`).
  *
- * @property index Index into the session's sibling chapters of the chapter being read.
+ * @property currentChapterId The chapter being read; `null` before anything is.
  * @property pages Fetched pages of the retained chapters, keyed by chapter id.
  * @property loading Chapters whose page fetch is in flight — so a transition slide can show a spinner
  *   and the same chapter is never fetched twice.
@@ -104,6 +106,45 @@ internal data class ReaderWindow(
         return (lo..hi).mapTo(HashSet(hi - lo + 1)) { siblings[it].id }
     }
 
+    /**
+     * Flattens the contiguous run of held chapters around the current one into the reader's item list:
+     * each held chapter's pages, with a transition slide at every boundary. Boundaries to a not-yet-held
+     * sibling (at the two ends of the run) also get a slide, standing alone with a spinner while that
+     * neighbour's pages are in flight — so the pages simply appear after it once fetched. The last chapter
+     * of the series ends on [ReaderItem.End] instead.
+     *
+     * Walking outward from the current chapter recovers the run because the held chapters stay contiguous
+     * (see the class KDoc). Empty while the current chapter's own pages aren't held.
+     */
+    fun items(session: ReaderSession): List<ReaderItem> {
+        val siblings = session.siblings
+        val currentIndex = session.positionOf(currentChapterId)
+        if (currentIndex !in siblings.indices || !holds(siblings[currentIndex].id)) return emptyList()
+
+        var lo = currentIndex
+        while (lo - 1 >= 0 && holds(siblings[lo - 1].id)) lo--
+        var hi = currentIndex
+        while (hi + 1 <= siblings.lastIndex && holds(siblings[hi + 1].id)) hi++
+
+        val result = ArrayList<ReaderItem>()
+        if (lo - 1 >= 0) result.add(boundary(siblings[lo - 1], siblings[lo], pending = siblings[lo - 1].id))
+        for (index in lo..hi) {
+            val chapter = siblings[index]
+            val chapterPages = pages.getValue(chapter.id)
+            chapterPages.forEachIndexed { page, source -> result.add(source.toPageItem(chapter.id, page, chapterPages.size)) }
+            if (index < hi) result.add(boundary(chapter, siblings[index + 1], pending = null))
+        }
+        result.add(if (hi + 1 <= siblings.lastIndex) boundary(siblings[hi], siblings[hi + 1], pending = siblings[hi + 1].id) else ReaderItem.End)
+        return result
+    }
+
+    /** The slide between [from] and [to]; it spins while [pending] — the side not held yet — is loading. */
+    private fun boundary(
+        from: Chapter,
+        to: Chapter,
+        pending: Uuid?
+    ) = ReaderItem.Transition(from.ref(), to.ref(), loading = pending != null && !holds(pending) && pending in loading)
+
     internal companion object {
         /** Nothing read yet — what the window resets to on a (re)load. */
         val EMPTY = ReaderWindow(currentChapterId = null, pages = emptyMap(), loading = emptySet())
@@ -112,3 +153,15 @@ internal data class ReaderWindow(
         const val RADIUS = 1
     }
 }
+
+private fun Chapter.ref() = ChapterRef(id, chapterNumber?.display, name?.value)
+
+private fun ReaderPage.toPageItem(
+    chapterId: Uuid,
+    page: Int,
+    pageCount: Int
+): ReaderItem.PageItem =
+    when (val source = image) {
+        is PageImage.Remote -> ReaderItem.PageItem(chapterId, page, pageCount, source.url.value, source.headers, localPath = null)
+        is PageImage.Local -> ReaderItem.PageItem(chapterId, page, pageCount, imageUrl = null, emptyMap(), source.path)
+    }

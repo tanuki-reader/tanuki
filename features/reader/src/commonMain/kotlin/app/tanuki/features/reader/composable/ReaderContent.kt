@@ -51,7 +51,7 @@ import org.jetbrains.compose.resources.stringResource
  * - **command:** the ViewModel drives the viewport via [commands]: a [ReaderCommand.Jump] for the scrubber,
  *   chapter buttons and chapter list, naming an item by key, resolved against the list this composition
  *   renders once it appears (see [awaitIndexOf]). Holding position when the list is re-indexed above the
- *   current page is the layouts' own job here (see [PinOnReindex]), so [ReaderCommand.Reanchor] is ignored.
+ *   current page is the layouts' own job (see [PinOnReindex]).
  */
 @Composable
 internal fun ReaderContent(
@@ -106,7 +106,6 @@ internal fun ReaderContent(
                 )
                 LaunchedEffect(pagerState, commands) {
                     commands.collect { command ->
-                        if (command !is ReaderCommand.Jump) return@collect // Reanchor: see [PinOnReindex]
                         val index = awaitIndexOf(command.key) { items } ?: return@collect
                         pagerState.scrollToPage(index)
                     }
@@ -134,7 +133,6 @@ internal fun ReaderContent(
                 )
                 LaunchedEffect(listState, commands) {
                     commands.collect { command ->
-                        if (command !is ReaderCommand.Jump) return@collect // Reanchor: see [PinOnReindex]
                         val index = awaitIndexOf(command.key) { items } ?: return@collect
                         listState.scrollToItem(index)
                     }
@@ -194,9 +192,6 @@ internal fun ReaderContent(
  * Runs as a [SideEffect]: after the new list is composed and before it is measured, so [onScreen] still
  * reads the old layout and [pin] lands in the very measure that would have slipped. Within reach it leaves
  * the layout to it, because a pin cancels a fling in progress and Compose's own re-anchoring doesn't.
- *
- * This is why the layouts ignore [ReaderCommand.Reanchor]: it reaches the collector before the new list is
- * composed, so its key resolves against the old list and reads as "already there".
  */
 @Composable
 private fun PinOnReindex(

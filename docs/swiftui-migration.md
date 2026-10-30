@@ -975,3 +975,16 @@ Decided from a review of iOS screenshots: when a slice migrates, rebuild it **to
       challenge to trigger on demand.
     - iOS notification copy in pt-BR.
     - Android on a device.
+- **2026-10-24 — Reader: `ReaderViewModel` split into pure parts (both platforms).** The ViewModel shrank from
+  1209 to 720 lines (645 → 371 of code). The design is in `docs/design-reader.md`.
+  - **Moved out as pure, tested code:**
+    - `Spine.siblings`/`sameAs` → `ReaderSession.kt`
+    - `ReaderWindow.items` (was `buildItems`)
+    - `buildContent` → `ReaderContentBuilder.kt`
+    - `PagePrefetchBudget.pagesAround`
+  - **Inside the VM:**
+    - One session gate (`runSession`) replaces three `bootstrap.flatMapLatest` pipelines.
+    - The four chrome flows are now one `Chrome` value.
+    - Jumps have one rule: a jump lands with its chapter's pages unless the reader moved to another chapter first. `reseed`/`abandonUnreachableJump` are gone, which fixes a far chapter whose fetch was already in flight silently doing nothing.
+  - **`ReaderCommand.Reanchor` deleted.** Compose already ignored it. On SwiftUI, `ReaderScreen.reanchor()` now runs the same check when `items.first?.key` changes, or when scrolling stops.
+  - **iOS prefetch now goes through `pagesAround`**, so it warms the same pages as Android: transition slides don't use up the budget, and the focused page is skipped. Dead Compose code is removed (`ReaderOverlays.kt`, `rememberPageWarmer`).

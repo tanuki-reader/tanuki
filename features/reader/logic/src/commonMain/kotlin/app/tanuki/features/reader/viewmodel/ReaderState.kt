@@ -11,7 +11,7 @@ import kotlin.uuid.Uuid
  *
  * Compose stability is declared in `features/reader/compose-stability.conf` rather than with
  * `@Immutable` here, which would put a Compose dependency in this module. The promise is the same: the
- * item list comes from `ReaderViewModel.buildItems`, which never mutates it after handing it over.
+ * item list comes from `ReaderWindow.items`, which never mutates it after handing it over.
  *
  * Deliberately three states rather than one struct with nullable everything: the reader is either
  * fetching its first page list, showing content, or reporting that the fetch failed, and those are
@@ -147,7 +147,7 @@ data class ChapterRef(
  *
  * Declared stable to Compose (see `features/reader/compose-stability.conf`), including [ReaderState.Content]
  * which holds a `List` of these. That is a promise the compiler does not verify, and the code keeps it:
- * the list comes from `ReaderViewModel`'s `buildItems`, which owns it and never mutates it after handing
+ * the list comes from `ReaderWindow.items`, which builds it fresh and never mutates it after handing
  * it over, and every field below is an immutable scalar or a data class of them. Without the promise
  * Compose infers `List<ReaderItem>` — and so `Content` — as **unstable**, and nothing in the reader's page
  * tree can ever skip a recomposition.
@@ -201,7 +201,9 @@ sealed interface ReaderItem {
 
 /**
  * An imperative scroll the ViewModel asks the UI to perform. The reader's pages are driven by user
- * gestures and by these commands; the UI never computes item indices itself.
+ * gestures and by these commands; the UI never computes item indices itself. Holding the viewport on its
+ * page when the item list is re-indexed above it is the layouts' own job (Compose's `PinOnReindex`,
+ * SwiftUI's re-anchor in `ReaderScreen.swift`), not a command.
  *
  * Commands name their target by [ReaderItem.key], never by index. An index is only meaningful against
  * one item list, and the list is re-indexed under the viewport whenever a neighbouring chapter is
@@ -213,19 +215,7 @@ sealed interface ReaderCommand {
     /** Key of the item to scroll to. */
     val key: String
 
-    /**
-     * Keep the viewport on the same logical page after the item list was re-indexed above it — an adjacent
-     * chapter's pages inserted, or the chapter two behind evicted.
-     *
-     * A fallback: the layouts are keyed by [ReaderItem.key] and hold their own place. Only sent while the
-     * viewport is still (a scroll in progress defers it), and a layout applies it only if [key] has left
-     * the screen. Android doesn't use it at all: it reaches the collector before the new list is composed,
-     * so it would resolve against the old one; the Compose layouts pin their item before the next measure
-     * instead (`PinOnReindex`).
-     */
-    data class Reanchor(override val key: String) : ReaderCommand
-
-    /** An explicit user jump (scrubber, chapter buttons, chapter list). Every layout applies it. */
+    /** An explicit user jump (scrubber, chapter buttons, chapter list, a bookmark). */
     data class Jump(override val key: String) : ReaderCommand
 }
 

@@ -196,7 +196,7 @@ state as a `StateFlow<XxxUiState>`, with plain methods for user actions (`onSear
   backing field (`val uiState: StateFlow<S>` / `field = MutableStateFlow(Loading)`), for two different
   reasons: **source browse** has no derived state at all (a cursor-driven paging machine), while **the
   reader's state is derived** — what doesn't fit it is `asState` itself, whose `flowOn(default)` would
-  race the reader's re-anchor bookkeeping, whose `stateIn` publishes too late for scroll commands
+  race the reader's jump bookkeeping, whose `stateIn` publishes too late for jump commands
   computed against the list just emitted, and whose `WhileSubscribed` would reseed a stateful `scan` for
   a route-scoped screen that never leaves the foreground. So the marker means *either* "not derived"
   *or* "`asState`'s contract doesn't fit" — reach for it only on one of those two grounds, and don't add

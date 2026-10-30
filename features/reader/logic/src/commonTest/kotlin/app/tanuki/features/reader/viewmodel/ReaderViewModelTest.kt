@@ -464,28 +464,6 @@ class ReaderViewModelTest {
         assertTrue(world.chapterIds[START - 1] in viewModel.content().loadedChapterIds)
     }
 
-    @Test
-    fun `a list shift during a scroll re-anchors only once the scroll stops`() = runTest {
-        val world = World()
-        val viewModel = world.viewModel()
-        runCurrent()
-        val commands = mutableListOf<ReaderCommand>()
-        val job = collectCommands(viewModel, commands)
-
-        // Scrolling up onto the leading slide loads the previous chapter in above it, mid-gesture.
-        viewModel.onScrollingChange(true)
-        val slide = viewModel.content().items[0].key
-        viewModel.focusAt(0)
-        runCurrent()
-        assertTrue(world.chapterIds[START - 1] in viewModel.content().loadedChapterIds)
-        assertTrue(commands.none { it is ReaderCommand.Reanchor }, "re-anchored mid-scroll: $commands")
-
-        viewModel.onScrollingChange(false)
-        runCurrent()
-        assertEquals(slide, commands.filterIsInstance<ReaderCommand.Reanchor>().single().key)
-        job.cancel()
-    }
-
     // ---- The spine is live ---------------------------------------------------------------------
 
     @Test
@@ -555,62 +533,7 @@ class ReaderViewModelTest {
         assertSame(before, viewModel.content().items)
     }
 
-    // ---- Re-anchoring ---------------------------------------------------------------------------
-
-    @Test
-    fun `a forward crossing re-anchors to the same page`() = runTest {
-        val world = World()
-        val viewModel = world.viewModel()
-        runCurrent()
-        viewModel.focusAt(0)
-        runCurrent()
-        val commands = mutableListOf<ReaderCommand>()
-        val job = collectCommands(viewModel, commands)
-
-        viewModel.crossInto(world.chapterIds[START + 1])
-        runCurrent()
-        val focusedKey = viewModel.content().items[viewModel.indexOfFirstPage(world.chapterIds[START + 1])].key
-        advanceTimeBy(ReaderViewModel.EVICT_QUIET_MS + 1)
-        runCurrent()
-
-        val reanchor = commands.filterIsInstance<ReaderCommand.Reanchor>().last()
-        assertEquals(focusedKey, reanchor.key)
-        job.cancel()
-    }
-
-    @Test
-    fun `no command is sent for a page turn inside a chapter`() = runTest {
-        // Opened on the first chapter: no predecessor to warm in above the viewport once it settles.
-        val world = World(startIndex = 0)
-        val viewModel = world.viewModel()
-        runCurrent()
-        val commands = mutableListOf<ReaderCommand>()
-        val job = collectCommands(viewModel, commands)
-
-        viewModel.focusAt(2)
-        viewModel.focusAt(3)
-        advanceTimeBy(ReaderViewModel.EVICT_QUIET_MS + 1)
-        runCurrent()
-
-        assertTrue(commands.isEmpty(), "unexpected commands: $commands")
-        job.cancel()
-    }
-
-    @Test
-    fun `no command is sent when eviction changes nothing`() = runTest {
-        // Opened on the first chapter: no predecessor to warm in above the viewport once it settles.
-        val world = World(startIndex = 0)
-        val viewModel = world.viewModel()
-        runCurrent()
-        val commands = mutableListOf<ReaderCommand>()
-        val job = collectCommands(viewModel, commands)
-
-        advanceTimeBy(ReaderViewModel.EVICT_QUIET_MS * 4)
-        runCurrent()
-
-        assertTrue(commands.isEmpty(), "unexpected commands: $commands")
-        job.cancel()
-    }
+    // ---- Pending jumps --------------------------------------------------------------------------
 
     @Test
     fun `the leading transition still loads its predecessor after an eviction`() = runTest {
@@ -633,7 +556,7 @@ class ReaderViewModelTest {
     }
 
     @Test
-    fun `a pending jump whose target leaves the window is abandoned`() = runTest {
+    fun `a pending jump is dropped once the reader moves to another chapter`() = runTest {
         val world = World()
         val viewModel = world.viewModel()
         runCurrent()
@@ -655,6 +578,72 @@ class ReaderViewModelTest {
         runCurrent()
 
         assertNull(commands.filterIsInstance<ReaderCommand.Jump>().firstOrNull())
+        job.cancel()
+    }
+
+    @Test
+    fun `a jump to a nearby chapter lands once the fetch already warming it completes`() = runTest {
+        val world = World()
+        val next = world.chapterIds[START + 1]
+        val gate = world.pages.gate(next)
+        val viewModel = world.viewModel()
+        runCurrent()
+        val commands = mutableListOf<ReaderCommand>()
+        val job = collectCommands(viewModel, commands)
+
+        viewModel.onNextChapter() // the warm started at open is still in flight
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+
+        val landed = viewModel.content().landedOn(commands.filterIsInstance<ReaderCommand.Jump>().single())
+        assertEquals(next, landed.chapterId)
+        assertEquals(0, landed.pageNumber)
+        job.cancel()
+    }
+
+    @Test
+    fun `a jump to a far chapter whose fetch is still in flight lands`() = runTest {
+        val world = World(chapterCount = 8)
+        val viewModel = world.viewModel()
+        runCurrent()
+        val far = world.chapterIds[START + 2]
+        val gate = world.pages.gate(far)
+        viewModel.crossInto(world.chapterIds[START + 1]) // warms START + 2, gated
+        runCurrent()
+        viewModel.crossInto(world.chapterIds[START]) // back: that fetch is now two chapters away
+        runCurrent()
+        val commands = mutableListOf<ReaderCommand>()
+        val job = collectCommands(viewModel, commands)
+
+        viewModel.onChapterSelected(far)
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+
+        val content = viewModel.content()
+        assertEquals(far, content.currentChapterId)
+        val landed = content.landedOn(commands.filterIsInstance<ReaderCommand.Jump>().single())
+        assertEquals(far, landed.chapterId)
+        assertEquals(0, landed.pageNumber)
+        job.cancel()
+    }
+
+    @Test
+    fun `a jump whose fetch fails leaves the reader where it was`() = runTest {
+        val world = World(chapterCount = 8)
+        val far = world.chapterIds[6]
+        world.pages.failing += far
+        val viewModel = world.viewModel()
+        runCurrent()
+        val commands = mutableListOf<ReaderCommand>()
+        val job = collectCommands(viewModel, commands)
+
+        viewModel.onChapterSelected(far)
+        runCurrent()
+
+        assertTrue(commands.isEmpty(), "unexpected commands: $commands")
+        assertEquals(world.chapterIds[START], viewModel.content().currentChapterId)
         job.cancel()
     }
 

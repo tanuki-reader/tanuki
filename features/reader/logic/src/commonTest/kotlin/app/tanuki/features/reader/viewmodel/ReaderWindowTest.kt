@@ -16,7 +16,7 @@ import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
 /**
- * The window's radius arithmetic on its own — the part `buildItems` and both reader layouts trust.
+ * The window's radius arithmetic and its item list on their own — the parts both reader layouts trust.
  *
  * Worth testing here rather than only through `ReaderViewModelTest`: the two properties that matter
  * (the chapter being read is never dropped, and what survives stays contiguous) are statements about
@@ -115,6 +115,34 @@ class ReaderWindowTest {
 
         assertSame(window, window.movedTo(session.siblings[2].id))
     }
+
+    @Test
+    fun `items put a slide at every boundary and end the series on the end slide`() {
+        val session = session(3)
+        val items = windowOver(session, at = 1, held = 0..2).items(session)
+
+        assertEquals(
+            listOf("page:0", "transition:0>1", "page:1", "transition:1>2", "page:2", "end"),
+            items.map { it.describe(session) }
+        )
+    }
+
+    @Test
+    fun `the slide to a neighbour still loading spins and the one to an idle neighbour does not`() {
+        val session = session(4)
+        val window = windowOver(session, at = 1, held = 1..1).loadingStarted(session.siblings[2].id)
+
+        val slides = window.items(session).filterIsInstance<ReaderItem.Transition>()
+
+        assertEquals(listOf(false, true), slides.map { it.loading })
+    }
+
+    @Test
+    fun `no items while the current chapter's own pages are not held`() {
+        val session = session(3)
+
+        assertTrue(windowOver(session, at = 1, held = 0..0).items(session).isEmpty())
+    }
 }
 
 private fun session(count: Int): ReaderSession =
@@ -151,6 +179,14 @@ private fun windowOver(
         pages = held.associate { session.siblings[it].id to listOf(page()) },
         loading = emptySet()
     )
+
+/** "page:<chapter position>", "transition:<from>><to>" or "end" — a list readable at a glance. */
+private fun ReaderItem.describe(session: ReaderSession): String =
+    when (this) {
+        is ReaderItem.PageItem -> "page:${session.positionOf(chapterId)}"
+        is ReaderItem.Transition -> "transition:${session.positionOf(from.id)}>${session.positionOf(to.id)}"
+        ReaderItem.End -> "end"
+    }
 
 private fun page(): ReaderPage = ReaderPage(PageImage.Remote(Url("https://example.com/page.png")))
 

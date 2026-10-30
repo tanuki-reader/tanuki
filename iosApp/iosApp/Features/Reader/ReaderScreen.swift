@@ -4,8 +4,9 @@ import SwiftUI
 
 /// The reader. Everything it shows comes from `ReaderViewModel`: the item list (pages of a sliding window
 /// of chapters with transition slides between them), the chrome, the sheets. Swift lays the items out,
-/// reports which item is in focus **by key**, and applies the ViewModel's scroll commands, also by key —
-/// the contract that survives the list being re-indexed when a neighbouring chapter loads or leaves.
+/// reports which item is in focus **by key**, applies the ViewModel's jumps, also by key — the contract
+/// that survives the list being re-indexed when a neighbouring chapter loads or leaves — and keeps the page
+/// in focus on screen across that re-indexing (`reanchor()`), which is the layout's job, not the ViewModel's.
 ///
 /// The layouts are SwiftUI scroll views (a strip for webtoons, a paging scroll for the paged modes),
 /// chosen by measurement over a `UICollectionView`: both kept the visible page through a 60-page prepend
@@ -82,6 +83,12 @@ private struct ReaderContentView: View {
     @State private var parked = false
     /// The keys on screen right now, so a re-anchor can tell whether its page is still in view.
     @State private var visible: Set<String> = []
+    /// The key last reported to the ViewModel as in focus: the page a re-anchor keeps on screen.
+    @State private var focusedKey: String?
+    @State private var scrolling = false
+    /// A re-anchor held back while the viewport moved (it would cancel the fling), run once it stops.
+    @State private var reanchorPending = false
+    @State private var reanchorTask: Task<Void, Never>?
     @State private var zoomed = false
     @State private var prefetcher = ImagePrefetcher(pipeline: .tanukiPages)
     @State private var ratios = PageRatios()
@@ -107,6 +114,11 @@ private struct ReaderContentView: View {
             ReaderSheets(content: content, vm: vm)
         }
         .task(id: content.readingMode) { await applyCommands() }
+        // The first key changes exactly when the list is re-indexed above the viewport: the previous chapter
+        // prepended, or the one two behind evicted. Growth below the viewport moves nothing.
+        .onChange(of: content.items.first?.key) {
+            if scrolling { reanchorPending = true } else { reanchor() }
+        }
     }
 
     @ViewBuilder
@@ -115,10 +127,15 @@ private struct ReaderContentView: View {
         let onVisible: ([String]) -> Void = { keys in
             visible = Set(keys)
             guard parked, let key = topmost(keys, in: items) else { return }
+            focusedKey = key
             vm.onItemFocused(key: key)
             prefetch(around: key)
         }
-        let onScrolling: (Bool) -> Void = { vm.onScrollingChange(scrolling: $0) }
+        let onScrolling: (Bool) -> Void = { moving in
+            scrolling = moving
+            vm.onScrollingChange(scrolling: moving)
+            if !moving && reanchorPending { reanchor() }
+        }
         switch content.readingMode {
         case .webtoon, .continuousVertical:
             WebtoonStrip(items: items, position: $position, ground: content.background, ratios: ratios, onVisible: onVisible, onScrolling: onScrolling, onTap: vm.onToggleChrome)
@@ -142,6 +159,10 @@ private struct ReaderContentView: View {
     /// First appearance: park on the resume page (or, after a mode switch, the page that was on screen) —
     /// by key, so a list that changed before this ran can't send it to another chapter's page.
     private func park() {
+        reanchorTask?.cancel()
+        reanchorTask = nil
+        // Until the user moves, the parking page is the one to keep on screen if the list shifts above it.
+        focusedKey = content.initialItemKey
         parked = false
         if let key = content.initialItemKey { position.scrollTo(id: key, anchor: .top) }
         Task { @MainActor in
@@ -151,8 +172,8 @@ private struct ReaderContentView: View {
         }
     }
 
-    /// The ViewModel's scroll commands, by key. A command is sent right after the list it names is
-    /// published, which this view may not have drawn yet, so each waits (briefly) for its key to appear.
+    /// The ViewModel's jumps, by key. A jump is sent right after the list it names is published, which this
+    /// view may not have drawn yet, so each waits (briefly) for its key to appear.
     private func applyCommands() async {
         for await command in vm.commands {
             let key = command.key
@@ -162,34 +183,46 @@ private struct ReaderContentView: View {
                 waited += 1
             }
             guard latest()?.items.contains(where: { $0.key == key }) == true else { continue }
-            switch onEnum(of: command) {
-            case .jump:
-                position.scrollTo(id: key, anchor: .top)
-            case .reanchor:
-                // Sent once the viewport is still, after the list changed above the page on screen. SwiftUI
-                // usually keeps that page by id on its own, and a `scrollTo` would drop the offset into it
-                // (a webtoon page can be thousands of points tall), so only bring the page back if it has
-                // actually left the screen. Focus is held meanwhile: a page that slipped would otherwise be
-                // reported as the one being read, and the reader would move on to its chapter.
-                parked = false
-                try? await Task.sleep(for: .milliseconds(100)) // one layout pass for the new list to report
-                if !visible.contains(key) { position.scrollTo(id: key, anchor: .top) }
-                try? await Task.sleep(for: .milliseconds(100))
+            // A jump outranks a re-anchor still settling, which would scroll back to the page being left.
+            if let task = reanchorTask {
+                task.cancel()
+                reanchorTask = nil
                 parked = true
             }
+            reanchorPending = false
+            position.scrollTo(id: key, anchor: .top)
         }
     }
 
-    /// Warms the page images around [key] — as far as the connection allows (`prefetchBudget`).
+    /// Keeps the page in focus on screen after the list changed above it. SwiftUI usually keeps it by id on
+    /// its own, and a `scrollTo` would drop the offset into it (a webtoon page can be thousands of points
+    /// tall), so this only scrolls if the page has actually left the screen. Focus is held meanwhile: a page
+    /// that slipped would otherwise be reported as the one being read, and the reader would move on to its
+    /// chapter. Skipped when the page itself left the list (a jump reseated the window).
+    private func reanchor() {
+        reanchorPending = false
+        guard let key = focusedKey, latest()?.items.contains(where: { $0.key == key }) == true else { return }
+        reanchorTask?.cancel()
+        parked = false
+        reanchorTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(100)) // one layout pass for the new list to report
+            guard !Task.isCancelled else { return }
+            if !visible.contains(key) { position.scrollTo(id: key, anchor: .top) }
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            parked = true
+            reanchorTask = nil
+        }
+    }
+
+    /// Warms the page images around [key] — the pages `PagePrefetchBudget.pagesAround` picks, the same ones
+    /// Android warms, as far as the connection allows.
     private func prefetch(around key: String) {
         let items = content.items
         guard let index = items.firstIndex(where: { $0.key == key }) else { return }
-        let budget = vm.prefetchBudget.value
-        let ahead = items[index...].prefix(Int(budget.ahead) + 1)
-        let behind = items[..<index].suffix(Int(budget.behind))
-        let requests = (behind + ahead).compactMap { ($0 as? ReaderItemPageItem).flatMap(PageRequest.make) }
+        let pages = vm.prefetchBudget.value.pagesAround(items: items, focusedIndex: Int32(index))
         prefetcher.stopPrefetching()
-        prefetcher.startPrefetching(with: requests)
+        prefetcher.startPrefetching(with: pages.compactMap(PageRequest.make))
     }
 }
 
