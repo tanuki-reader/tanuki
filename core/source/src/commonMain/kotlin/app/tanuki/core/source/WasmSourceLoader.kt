@@ -33,6 +33,8 @@ import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -55,10 +57,11 @@ import kotlinx.coroutines.withContext
  *    decode, genuinely CPU-bound — so they run on [DispatcherProvider.default]. (The bundle reads
  *    beneath them already hop to [DispatcherProvider.io] inside the [SourceBundleStore].)
  *  - The `fetch*` calls run guest code that issues HTTP through the `tanuki.http_request` import, and
- *    the engines bridge that suspend host call with `runBlocking` — so the thread is **blocked** for a
- *    whole round-trip. That belongs on [DispatcherProvider.io], which is sized to be blocked and grows
- *    on demand; blocking [DispatcherProvider.default] would contend with every `flowOn(default)` UI
- *    state pipeline in the app for a pool only as wide as the CPU count.
+ *    the engines bridge that suspend host call with `runBlocking` under the caller's `Job` — so the
+ *    thread is **blocked** for a whole round-trip, though cancelling the caller ends it. That belongs
+ *    on [DispatcherProvider.io], which is sized to be blocked and grows on demand; blocking
+ *    [DispatcherProvider.default] would contend with every `flowOn(default)` UI state pipeline in the
+ *    app for a pool only as wide as the CPU count.
  *
  * Every `fetch*` call is gated on [ConnectionObserver] first (see [requireConnection]). That guard lives
  * here rather than in [SourceHost] — the seam the guest's HTTP actually crosses — because the host call
@@ -268,6 +271,11 @@ class WasmSourceLoader(
      *
      * [pin] / [unpin] bracket the whole call, *including* the wait, so the cap and the uninstall sweep can
      * tell a source that is merely cached from one that has a call running or queued — see [trim].
+     *
+     * The call runs under this coroutine's context, so cancelling it (a timeout, a screen going away) stops
+     * the guest and hands the permit back. However the engine stopped it, a cancelled call rethrows the
+     * cancellation rather than reporting a source failure. An instance whose call threw — cancelled,
+     * trapped, or over its CPU/memory limit — may have stopped mid-flight, so it is closed, not pooled.
      */
     private suspend fun callModule(
         sourceId: String,
@@ -278,10 +286,14 @@ class WasmSourceLoader(
         try {
             return pool.permits.withPermit {
                 val module = take(sourceId, pool)
+                var completed = false
                 try {
-                    module.call(export, input)
+                    module.call(export, input, currentCoroutineContext()).also { completed = true }
+                } catch (failure: Exception) {
+                    currentCoroutineContext().ensureActive()
+                    throw failure
                 } finally {
-                    giveBack(pool, module)
+                    giveBack(pool, module, reusable = completed)
                 }
             }
         } finally {
@@ -365,15 +377,17 @@ class WasmSourceLoader(
     /**
      * Returns an instance after its call: kept as the pool's idle instance if it has none, closed
      * otherwise — the second instance exists for the overlap only, so a burst leaves memory where it
-     * found it. A pool retired mid-call ([SourceModules.retired]) closes everything handed back.
+     * found it. A pool retired mid-call ([SourceModules.retired]) closes everything handed back, and so
+     * does a call that didn't complete ([reusable] false).
      *
      * [NonCancellable] for the same reason as [unpin]: a skipped hand-back leaks a live instance.
      */
-    private suspend fun giveBack(pool: SourceModules, module: WasmModule) = withContext(NonCancellable) {
-        modulesLock.withLock {
-            if (pool.retired || pool.idle.isNotEmpty()) module.close() else pool.idle.addLast(module)
+    private suspend fun giveBack(pool: SourceModules, module: WasmModule, reusable: Boolean) =
+        withContext(NonCancellable) {
+            modulesLock.withLock {
+                if (!reusable || pool.retired || pool.idle.isNotEmpty()) module.close() else pool.idle.addLast(module)
+            }
         }
-    }
 
     /**
      * Closes least-recently-used sources until at most [MAX_CACHED_MODULES] remain. Call under

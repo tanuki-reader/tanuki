@@ -25,9 +25,15 @@ import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.value
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import platform.posix.malloc
 import platform.posix.memcpy
+import wasmi.TANUKI_BUF_LIMIT
+import wasmi.TANUKI_HOST_CALL_CANCELLED
 import wasmi.tanuki_abi_version
 import wasmi.tanuki_buf_free
 import wasmi.tanuki_call
@@ -44,6 +50,9 @@ import wasmi.tanuki_module_new
  * binding: lifecycle, byte marshalling, and routing the guest's imports to a [SourceHost] via
  * [wasmiHostCall]. One wasmi engine is created per instance (a DI singleton, so process-lifetime) and
  * shared by every module it instantiates.
+ *
+ * The shim sandboxes every module: [GUEST_FUEL_PER_CALL] fuel per call and [GUEST_MEMORY_LIMIT_BYTES] of
+ * linear memory, either of which traps the guest when exceeded.
  */
 class WasmiWasmEngine : WasmEngine {
 
@@ -54,7 +63,7 @@ class WasmiWasmEngine : WasmEngine {
         require(wasmBytes.isNotEmpty()) { "Empty wasm bytes for source \"$sourceId\"" }
         // The host must stay alive as long as the module can call back into it; the module owns this ref
         // and disposes it on close.
-        val hostRef = StableRef.create(host)
+        val hostRef = StableRef.create(WasmiImports(host))
         val module = wasmBytes.usePinned { pinned ->
             tanuki_module_new(
                 engine,
@@ -62,23 +71,43 @@ class WasmiWasmEngine : WasmEngine {
                 wasmBytes.size,
                 staticCFunction(::wasmiHostCall),
                 hostRef.asCPointer(),
+                GUEST_MEMORY_LIMIT_BYTES.convert(),
+                GUEST_FUEL_PER_CALL.convert(),
             )
         }
         if (module == null) {
             hostRef.dispose()
             error("wasmi failed to compile/instantiate source \"$sourceId\"")
         }
-        return WasmiWasmModule(module, hostRef)
+        return WasmiWasmModule(sourceId, module, hostRef)
     }
+}
+
+/**
+ * Fuel one call's guest code may burn on wasmi: ~25x the heaviest call measured (MangaDex walking a
+ * 2000-chapter feed, 1.2 MB of JSON: 116M fuel, 0.23 s on an M-series Mac), while a runaway loop burns
+ * it in ~4 s there. Fuel only burns while guest code runs, so waiting on a host import is free.
+ *
+ * ponytail: a cancelled caller only stops a guest at its next host import; one spinning in pure compute
+ * runs on until this budget is spent. Upgrade: `call_resumable` in fuel slices, polling the caller between.
+ */
+private const val GUEST_FUEL_PER_CALL: Long = 3_000_000_000
+
+/** What the shim's `env` carries: the host, and the `Job` of the call in flight for its HTTP import. */
+private class WasmiImports(val host: SourceHost) {
+    var caller: CoroutineContext = EmptyCoroutineContext
 }
 
 /** A single instantiated wasmi module behind the shim's opaque handle. */
 private class WasmiWasmModule(
+    private val sourceId: String,
     private val module: CPointer<TanukiModule>,
-    private val hostRef: StableRef<SourceHost>,
+    private val hostRef: StableRef<WasmiImports>,
 ) : WasmModule {
 
-    override fun call(export: String, input: ByteArray): ByteArray {
+    override fun call(export: String, input: ByteArray, caller: CoroutineContext): ByteArray {
+        // Only the Job: a dispatcher in here would have runBlocking dispatch onto it, then block on it.
+        hostRef.get().caller = caller[Job] ?: EmptyCoroutineContext
         // addressOf(0) traps on an empty array, so pass a null/0 buffer for no-input exports.
         val buf = if (input.isEmpty()) {
             tanuki_call(module, export, null, 0)
@@ -89,6 +118,7 @@ private class WasmiWasmModule(
         }
         return try {
             buf.useContents {
+                if (len == TANUKI_BUF_LIMIT) throw guestLimitExceeded(sourceId)
                 check(len >= 0 && ptr != null) { "wasmi call to export '$export' failed" }
                 ptr!!.reinterpret<ByteVar>().readBytes(len)
             }
@@ -114,8 +144,9 @@ private class WasmiWasmModule(
  * The host-import callback wasmi invokes when a guest calls a `tanuki.*` import (the iOS analogue of
  * Chicory's import handlers). Must be top-level/capture-free to become a `staticCFunction`; the
  * [SourceHost] travels through [env] as a [StableRef]. `http_request` is driven synchronously via
- * `runBlocking` — the suspend→blocking bridge — and its reply is returned in a `malloc`'d buffer the
- * Rust shim copies out then frees.
+ * `runBlocking` under the calling coroutine's `Job` — the suspend→blocking bridge — and its reply is
+ * returned in a `malloc`'d buffer the Rust shim copies out then frees. A request cancelled with its caller
+ * returns [TANUKI_HOST_CALL_CANCELLED], on which the shim traps the guest rather than let it run on.
  *
  * That bridge blocks the calling thread for a whole HTTP round-trip, which is why
  * [app.tanuki.core.source.WasmSourceLoader] runs the `fetch*` calls on `io` rather than `Default`.
@@ -135,7 +166,8 @@ internal fun wasmiHostCall(
     outPtr: CPointer<CPointerVar<UByteVar>>?,
     outLen: CPointer<IntVar>?,
 ): Int {
-    val host = env!!.asStableRef<SourceHost>().get()
+    val imports = env!!.asStableRef<WasmiImports>().get()
+    val host = imports.host
     return try {
         when (kind) {
             1 -> { // log
@@ -148,7 +180,7 @@ internal fun wasmiHostCall(
                 val request = SourceCodec.decode<Wire.HttpRequestWire>(
                     inPtr!!.reinterpret<ByteVar>().readBytes(inLen),
                 )
-                val responseBytes = HttpFrame.encode(runBlocking { host.httpRequest(request) })
+                val responseBytes = HttpFrame.encode(runBlocking(imports.caller) { host.httpRequest(request) })
                 val buffer = malloc(responseBytes.size.convert())!!.reinterpret<UByteVar>()
                 responseBytes.usePinned { pinned ->
                     memcpy(buffer, pinned.addressOf(0), responseBytes.size.convert())
@@ -160,6 +192,8 @@ internal fun wasmiHostCall(
 
             else -> -1
         }
+    } catch (_: CancellationException) {
+        TANUKI_HOST_CALL_CANCELLED
     } catch (failure: Throwable) {
         // Reported through the host's own logger rather than swallowed: this return code reaches the
         // guest as "empty reply", which loses the reason entirely, and an offline device is by far the

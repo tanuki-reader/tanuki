@@ -1,5 +1,9 @@
 package app.tanuki.core.source.runtime
 
+import app.tanuki.core.source.abi.SourceAbiException
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
+
 /**
  * The embedded WebAssembly runtime, abstracted so the *concrete* engine can be chosen per platform
  * (Chicory on Android, wasmi on iOS) behind a single `expect`/`actual` binding — see [provideWasmEngine].
@@ -28,6 +32,11 @@ interface WasmEngine {
  * A single instantiated WASM module. **Not re-entrant**: one instance runs one call at a time, and the
  * loader guarantees it by giving each concurrent call an instance of its own.
  *
+ * Every call is **sandboxed**: the guest gets a per-call CPU budget (each engine meters it its own way)
+ * and at most [GUEST_MEMORY_LIMIT_BYTES] of linear memory, and one that exceeds either fails with
+ * [guestLimitExceeded]. A call that throws may have stopped the guest mid-flight, so the instance must not
+ * be called again — close it.
+ *
  * So one source may be running in several instances at once, and any instance may be closed and replaced
  * by a fresh one between two calls (the loader's cache is bounded). A guest therefore must not rely on
  * state surviving from one call to the next — anything it needs again it recomputes or asks the host for.
@@ -40,8 +49,11 @@ interface WasmModule : AutoCloseable {
     /**
      * Invokes an exported function by [export] name, passing [input] and returning the raw result
      * bytes. Caller (the loader) owns serializing [input] and deserializing the result per the ABI.
+     *
+     * @param caller the calling coroutine's context. Its `Job` bounds the call: the guest's HTTP import
+     *   runs under it, and once it is cancelled the engine stops the guest and this throws.
      */
-    fun call(export: String, input: ByteArray): ByteArray
+    fun call(export: String, input: ByteArray, caller: CoroutineContext = EmptyCoroutineContext): ByteArray
 
     /**
      * Invokes an export that takes no arguments and returns a bare `i32` — only the ABI version
@@ -66,3 +78,14 @@ class UnavailableWasmEngine(private val platform: String) : WasmEngine {
                 "Attempted to instantiate source \"$sourceId\".",
         )
 }
+
+/**
+ * The most linear memory one guest instance may hold: 256 MiB. The heaviest call measured (MangaDex
+ * walking a 2000-chapter feed) peaks at 2.5 MiB, and two instances per source at this cap stay well short
+ * of what gets the app killed (OOM on Android, jetsam on iOS) — uncapped, `memory.grow` reaches 4 GiB.
+ */
+const val GUEST_MEMORY_LIMIT_BYTES: Long = 256L * 1024 * 1024
+
+/** What a call fails with when its guest runs past its CPU budget or [GUEST_MEMORY_LIMIT_BYTES]. */
+internal fun guestLimitExceeded(sourceId: String) =
+    SourceAbiException("Source \"$sourceId\" exceeded its time/memory limit", code = "limit_exceeded")

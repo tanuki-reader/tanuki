@@ -17,6 +17,9 @@ import app.tanuki.core.source.abi.Wire
 import app.tanuki.core.source.runtime.SourceHost
 import app.tanuki.core.source.runtime.WasmEngine
 import app.tanuki.core.source.runtime.WasmModule
+import app.tanuki.core.source.runtime.guestLimitExceeded
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -26,12 +29,14 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
@@ -366,6 +371,40 @@ class WasmSourceLoaderTest {
             engine.gate.complete(Unit)
             call.await()
             assertEquals(emptyList(), engine.openIds())
+        }
+
+    @Test
+    fun `a call over its guest limits is closed - not pooled - and frees its permit`() =
+        runTest {
+            val engine = FakeWasmEngine(overLimit = setOf("a"))
+            val loader = loader(engine, FakeBundleStore("a"))
+
+            // One more call than there are permits: a permit kept by a failed call would hang the last one.
+            repeat(3) {
+                val error = assertFailsWith<SourceAbiException> { loader.fetchMangaList("a") }
+                assertEquals("limit_exceeded", error.code)
+            }
+
+            // A guest stopped mid-call may have left its memory in any state, so no instance survives.
+            assertEquals(emptyList(), engine.openIds())
+            assertEquals(3, engine.instantiations("a"))
+        }
+
+    @Test
+    fun `cancelling a call stops it in the engine and rethrows the cancellation`() =
+        inFlightTest { io ->
+            val engine = FakeWasmEngine(parking = setOf("a"))
+            val loader = loader(engine, FakeBundleStore("a"), dispatchers = io)
+
+            // The gate stays shut, so only the timeout can end the call — and the engine reports it as a
+            // trap, which must reach the caller as its cancellation, not as a broken source.
+            assertNull(withTimeoutOrNull(100.milliseconds) { loader.fetchMangaList("a") })
+            assertEquals(emptyList(), engine.openIds())
+
+            // Its permit is back: the next call gets an instance (a fresh one) and runs.
+            engine.gate.complete(Unit)
+            loader.fetchMangaList("a")
+            assertEquals(2, engine.instantiations("a"))
         }
 
     @Test
@@ -855,7 +894,9 @@ private class FakeWasmEngine(
      * Sources whose export calls park until [gate] completes — the engines' `runBlocking` bridge held
      * open, so a test can have a call in flight while it starts others.
      */
-    private val parking: Set<String> = emptySet()
+    private val parking: Set<String> = emptySet(),
+    /** Sources whose export calls fail the way a guest over its CPU or memory budget does. */
+    private val overLimit: Set<String> = emptySet()
 ) : WasmEngine {
     /** Releases every parked call. */
     val gate = CompletableDeferred<Unit>()
@@ -882,14 +923,24 @@ private class FakeWasmEngine(
             chapters = chapters,
             abiVersion = abiVersion,
             requests = requests,
-            park = if (sourceId in parking) ::park else null
+            onCall =
+                when (sourceId) {
+                    in parking -> ::park
+                    in overLimit -> { _ -> throw guestLimitExceeded(sourceId) }
+                    else -> null
+                }
         ).also { instantiated += sourceId to it }
 
-    private fun park() {
+    private fun park(caller: CoroutineContext) {
         parked.update { it + 1 }
-        // Bounded, and longer than inFlightTest's own timeout: a test that fails leaves this call parked,
-        // and cancelling the test has to wait for the blocked thread — unbounded, a failure is a hang.
-        runBlocking { withTimeoutOrNull(PARK_LIMIT) { gate.await() } }
+        // Under the caller's Job, like the engines' HTTP bridge; cancelled, it fails the way wasmi reports
+        // a guest it trapped. Bounded, and longer than inFlightTest's own timeout: a test that fails leaves
+        // this call parked, and cancelling the test has to wait for the blocked thread.
+        try {
+            runBlocking(caller[Job] ?: EmptyCoroutineContext) { withTimeoutOrNull(PARK_LIMIT) { gate.await() } }
+        } catch (_: CancellationException) {
+            error("guest trapped: host call cancelled")
+        }
     }
 
     /** Source ids with a module the loader instantiated and hasn't closed — i.e. what it is holding. */
@@ -907,13 +958,14 @@ private class FakeWasmModule(
     private val chapters: Map<String, List<Wire.ChapterWire>>,
     private val abiVersion: Int,
     private val requests: MutableList<Wire.MangaListRequest>,
-    private val park: (() -> Unit)?
+    private val onCall: ((CoroutineContext) -> Unit)?
 ) : WasmModule {
     override fun call(
         export: String,
-        input: ByteArray
+        input: ByteArray,
+        caller: CoroutineContext
     ): ByteArray {
-        park?.invoke()
+        onCall?.invoke(caller)
         return answer(export, input)
     }
 
