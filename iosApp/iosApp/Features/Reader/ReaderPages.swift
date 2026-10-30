@@ -264,6 +264,15 @@ private struct PageImage: View {
     @State private var attempt = 0
 
     var body: some View {
+        // The ZStack keeps `.id(attempt)` local to the image. On this view's root it would replace the page's
+        // identity in the reader's lazy stacks: every page became "0", which broke scrolling, paging and
+        // scrollTo by key in both modes.
+        ZStack {
+            image
+        }
+    }
+
+    private var image: some View {
         LazyImage(request: PageRequest.make(page)) { state in
             if let image = state.image {
                 image.resizable().aspectRatio(contentMode: .fit)
