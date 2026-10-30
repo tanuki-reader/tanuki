@@ -57,6 +57,7 @@
     <!-- Seleção múltipla de capítulos: a barra superior contextual e a barra de ações em massa.
          Os quatro rótulos de ação ficam sob seus ícones numa barra de quatro colunas — mantenha-os curtos. -->
     <string name="manga_chapter_selected">Selecionado</string>
+    <string name="manga_chapter_select">Selecionar</string>
     <string name="manga_selection_exit">Sair da seleção</string>
     <string name="manga_selection_select_all">Selecionar todos os capítulos</string>
     <string name="manga_selection_deselect_all">Desmarcar todos os capítulos</string>
@@ -179,4 +180,13 @@
         <item quantity="one">%1$d página marcada</item>
         <item quantity="other">%1$d páginas marcadas</item>
     </plurals>
+
+    <plurals name="manga_selection_delete_title">
+        <item quantity="one">Excluir %1$d capítulo?</item>
+        <item quantity="other">Excluir %1$d capítulos?</item>
+    </plurals>
+    <string name="manga_selection_delete_message">As páginas baixadas são removidas deste dispositivo. Seu progresso de leitura é mantido.</string>
+    <string name="manga_remove_library_title">Remover da biblioteca?</string>
+    <string name="manga_remove_library_message">Os capítulos baixados são excluídos deste dispositivo, e a obra sai de todas as suas categorias.</string>
+    <string name="manga_remove_library_confirm">Remover</string>
 </resources>

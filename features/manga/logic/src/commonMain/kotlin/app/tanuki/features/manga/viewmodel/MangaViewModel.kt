@@ -427,11 +427,24 @@ class MangaViewModel(
     }
 
     /**
-     * The Info tab's "Remove from library" action was tapped — drop the library membership and every
-     * category membership. The screen stays open (a removed manga can still be browsed/read); the
-     * reactive pipeline re-emits with `inLibrary = false`, flipping the button back to "Add to library".
+     * The Info tab's "Remove from library" action was tapped — asks first
+     * ([MangaSheet.ConfirmRemoveFromLibrary]) rather than offering an Undo: removal also deletes the
+     * series' downloaded files and pending updates (see [RemoveMangaFromLibrary]), which can't be
+     * brought back, so a snackbar Undo could not restore the exact previous state.
      */
     fun onRemoveFromLibrary() {
+        val content = uiState.value as? Content ?: return
+        if (!content.inLibrary) return
+        sheet.value = MangaSheet.ConfirmRemoveFromLibrary
+    }
+
+    /**
+     * The confirmation's "Remove" — drop the library membership and every category membership. The screen
+     * stays open (a removed manga can still be browsed/read); the reactive pipeline re-emits with
+     * `inLibrary = false`, flipping the button back to "Add to library".
+     */
+    fun onConfirmRemoveFromLibrary() {
+        sheet.value = null
         val content = uiState.value as? Content ?: return
         if (!content.inLibrary) return
         viewModelScope.launch {
@@ -621,8 +634,19 @@ class MangaViewModel(
         }
     }
 
-    /** The selection bar's delete-download action — removes files and records for everything picked. */
+    /**
+     * The selection bar's delete-download action — asks first ([MangaSheet.ConfirmDeleteSelectionDownloads]),
+     * because a selection can span hundreds of chapters. The selection stays up until
+     * [onConfirmDeleteSelectionDownloads], so cancelling returns to exactly what the user picked.
+     */
     fun onDeleteSelectionDownloads() {
+        if (!selection().canDeleteDownload) return
+        sheet.value = MangaSheet.ConfirmDeleteSelectionDownloads
+    }
+
+    /** The confirmation's "Delete" — removes files and records for everything picked, then leaves selection. */
+    fun onConfirmDeleteSelectionDownloads() {
+        sheet.value = null
         val selected = selection().ids
         if (selected.isEmpty()) return
         selectedChapterIds.value = emptySet()
@@ -717,6 +741,7 @@ class MangaViewModel(
             // Never queued, or queued and failed — the two states downloading one would actually change.
             canDownload = shown.any { downloads[it.id].let { d -> d == null || d.state == DownloadState.Failed } },
             canDeleteDownload = shown.any { it.id in downloads },
+            deletableCount = shown.count { it.id in downloads },
             allSelected = ids.size == chapters.size
         )
     }

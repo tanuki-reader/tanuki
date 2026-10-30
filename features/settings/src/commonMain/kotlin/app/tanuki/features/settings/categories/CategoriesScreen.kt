@@ -38,6 +38,7 @@ import app.tanuki.features.settings.categories.viewmodel.CategoriesState
 import app.tanuki.features.settings.categories.viewmodel.CategoriesViewModel
 import app.tanuki.features.settings.categories.viewmodel.CategoryItem
 import app.tanuki.features.settings.resources.Res
+import app.tanuki.features.settings.resources.settings_delete_category_action
 import app.tanuki.features.settings.resources.settings_add_category
 import app.tanuki.features.settings.resources.settings_cancel
 import app.tanuki.features.settings.resources.settings_categories
@@ -188,7 +189,7 @@ private fun CategoryRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        TanukiIconButton(onClick = onDelete) { _ ->
+        TanukiIconButton(onClick = onDelete, label = stringResource(Res.string.settings_delete_category_action)) { _ ->
             TrashIcon(tint = TanukiTheme.colors.danger)
         }
     }

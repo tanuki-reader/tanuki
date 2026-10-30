@@ -50,4 +50,12 @@
     <string name="downloads_error_verification">The site needs verifying</string>
     <string name="downloads_error_space">Out of space</string>
     <string name="downloads_error_unknown">The download failed</string>
+
+    <!-- Confirmation for cancelling one series' queued chapters. -->
+    <plurals name="downloads_cancel_series_title">
+        <item quantity="one">Cancel %1$d download?</item>
+        <item quantity="other">Cancel %1$d downloads?</item>
+    </plurals>
+    <string name="downloads_cancel_series_message">%1$s is removed from the queue. Chapters already on your device are kept.</string>
+    <string name="downloads_cancel_series_confirm">Cancel downloads</string>
 </resources>

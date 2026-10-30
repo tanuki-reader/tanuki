@@ -18,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -26,6 +25,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tanuki.assets.designSystem.component.TanukiSymbols
@@ -37,6 +37,9 @@ import app.tanuki.assets.designSystem.component.FilterIcon
 import app.tanuki.assets.designSystem.component.TanukiIconButton
 import app.tanuki.core.domain.chapter.model.Chapter
 import app.tanuki.core.domain.download.model.ChapterDownload
+import app.tanuki.assets.designSystem.resources.ds_read
+import app.tanuki.assets.designSystem.resources.ds_unread
+import app.tanuki.assets.designSystem.resources.Res as DsRes
 import app.tanuki.features.manga.resources.Res
 import app.tanuki.features.manga.resources.manga_chapter_date
 import app.tanuki.features.manga.resources.manga_chapter_meta
@@ -84,7 +87,7 @@ private val SelectedTickSize = 20.dp
 /**
  * Adds the chapters section — a header (title, count, and a sort-by-number toggle) followed by one row
  * per chapter — into a parent [LazyListScope]. Kept lazy (not a nested scroll) so a series with hundreds
- * of chapters only composes the rows on screen. Read chapters are dimmed; unread ones carry a leading
+ * of chapters only composes the rows on screen. Read chapters use the faint ink; unread ones carry a leading
  * accent dot; tapping a row opens the reader at that chapter, and long-pressing one starts a multi-select
  * for the bulk mark-read actions.
  *
@@ -226,8 +229,8 @@ private fun EmptyChapters() {
 /**
  * One chapter row.
  *
- * A [selected] row is marked three ways over — an accent wash, a trailing tick, and full opacity even when
- * read — so the selection survives a glance, a colorblind reader, and a dimmed already-read row. The
+ * A [selected] row is marked three ways over — an accent wash, a trailing tick, and full-strength ink even when
+ * read — so the selection survives a glance, a colorblind reader, and a faint already-read row. The
  * marks deliberately sit *around* the existing layout rather than inserting a checkbox column: a leading
  * checkbox would re-flow every row the moment selection starts, which reads as the list jumping.
  */
@@ -248,6 +251,7 @@ private fun ChapterRow(
     val read = progress?.alreadyRead == true
     val haptics = LocalHapticFeedback.current
     val selectedDescription = stringResource(Res.string.manga_chapter_selected)
+    val readState = stringResource(if (read) DsRes.string.ds_read else DsRes.string.ds_unread)
     // A chapter the user opened but hasn't finished, and got past the first page: worth showing where
     // they stopped. lastPageRead is a zero-based index, so the visible page is +1.
     val resumePage =
@@ -271,15 +275,16 @@ private fun ChapterRow(
                         onLongClick()
                     }
                 )
-                .semantics { this.selected = selected }
+                .semantics {
+                    this.selected = selected
+                    stateDescription = readState
+                }
                 .background(if (selected) TanukiTheme.colors.accentTint else Color.Transparent)
                 // Asymmetric on purpose: the trailing slot is a 44dp tap target whose glyph is optically
                 // centred in it, so a full gutter on that side would inset the mark by nearly twice the
                 // leading one.
                 .padding(start = spacing.gutter, end = spacing.xs)
                 .padding(vertical = spacing.md)
-                // A selected row is never dimmed: it's what the user is acting on, read or not.
-                .alpha(if (read && !selected) 0.5f else 1f)
     ) {
         Box(
             Modifier
@@ -294,7 +299,9 @@ private fun ChapterRow(
             Text(
                 text = chapter.title(),
                 style = TanukiTheme.typography.body,
-                color = MaterialTheme.colorScheme.onSurface,
+                // Read is conveyed by the faint ink token, not by dimming the row: alpha 0.5 on top of
+                // the faint token measured 2.1-2.3:1.
+                color = if (read && !selected) TanukiTheme.colors.textFaint else MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -312,7 +319,7 @@ private fun ChapterRow(
                 Text(
                     text = meta,
                     style = TanukiTheme.typography.caption,
-                    color = TanukiTheme.colors.textFaint,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

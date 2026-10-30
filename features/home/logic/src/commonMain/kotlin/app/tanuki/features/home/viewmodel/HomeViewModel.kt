@@ -11,6 +11,7 @@ import app.tanuki.core.domain.update.model.NewChapter
 import app.tanuki.core.domain.update.usecase.ObserveNewChapters
 import app.tanuki.core.navigation.MangaDetail
 import app.tanuki.core.navigation.Reader
+import app.tanuki.core.navigation.SettingsSources
 import app.tanuki.core.navigation.SourceBrowse
 import app.tanuki.core.presentation.StateViewModel
 import app.tanuki.core.presentation.elapsedSince
@@ -105,6 +106,11 @@ class HomeViewModel(
     /** A language group header was tapped — open it, or close it if it was already the open one. */
     fun onToggleLanguage(lang: String) {
         expandedLang.value = if (lang == expandedLang.value) null else lang
+    }
+
+    /** The empty states' single action — open Settings → Sources, where repos are added. */
+    fun onOpenSources() {
+        navigateTo(SettingsSources)
     }
 
     /** A source row was tapped — open its browse leaf (pushed onto the Home tab's stack). */

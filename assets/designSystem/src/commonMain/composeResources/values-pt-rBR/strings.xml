@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ds_back">Voltar</string>
+    <string name="ds_search">Pesquisar</string>
+    <string name="ds_clear_search">Limpar pesquisa</string>
+    <string name="ds_filter">Filtrar</string>
+    <string name="ds_loading">Carregando</string>
+    <string name="ds_unread">Não lido</string>
+    <string name="ds_read">Lido</string>
+    <plurals name="ds_unread_count">
+        <item quantity="one">%1$d não lido</item>
+        <item quantity="other">%1$d não lidos</item>
+    </plurals>
+    <string name="ds_downloaded">Baixado</string>
+</resources>

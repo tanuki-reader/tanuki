@@ -1,6 +1,10 @@
 package app.tanuki.features.home.viewmodel
 
 import app.tanuki.core.domain.common.model.Text
+import app.tanuki.core.navigation.NavEvent
+import app.tanuki.core.navigation.SettingsSources
+import kotlinx.coroutines.flow.first
+import kotlin.test.assertFalse
 import app.tanuki.core.domain.common.service.DispatcherProvider
 import app.tanuki.core.domain.common.service.LogPriority
 import app.tanuki.core.domain.common.service.Logger
@@ -167,6 +171,22 @@ class HomeViewModelTest {
         assertTrue(state is Content)
         assertEquals(listOf("en"), state.sourceGroups.map { it.lang })
         second.cancel()
+    }
+
+    @Test
+    fun `the empty states' action opens Settings sources`() = runTest {
+        val world = World()
+        val viewModel = world.viewModel()
+        val job = collect(viewModel)
+        world.sources.value = emptyList()
+        runCurrent()
+        assertFalse((viewModel.uiState.value as Content).hasSources)
+
+        viewModel.onOpenSources()
+        runCurrent()
+
+        assertEquals(NavEvent.NavTo(SettingsSources), viewModel.navEvents.first())
+        job.cancel()
     }
 
     private fun TestScope.collect(viewModel: HomeViewModel): Job {

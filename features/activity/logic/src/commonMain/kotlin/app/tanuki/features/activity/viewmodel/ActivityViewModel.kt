@@ -14,6 +14,7 @@ import app.tanuki.core.domain.history.usecase.GetMostRead
 import app.tanuki.core.domain.history.usecase.GetReadingActivity
 import app.tanuki.core.domain.history.usecase.ObserveReadHistory
 import app.tanuki.core.domain.history.usecase.ObserveReadingStats
+import app.tanuki.core.domain.history.usecase.RestoreHistory
 import app.tanuki.core.navigation.MangaDetail
 import app.tanuki.core.navigation.Reader
 import app.tanuki.core.presentation.StateViewModel
@@ -25,11 +26,13 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -57,11 +60,24 @@ class ActivityViewModel(
     getReadingActivity: GetReadingActivity,
     getMostRead: GetMostRead,
     private val deleteHistory: DeleteHistory,
+    private val restoreHistory: RestoreHistory,
     dispatcher: DispatcherProvider,
     logger: Logger
 ) : StateViewModel<ActivityState>(dispatcher, logger, Loading) {
     private val tab = MutableStateFlow(ActivityTab.History)
     private val period = MutableStateFlow(TimePeriod.WEEK)
+
+    /** The entries the last [onDeleteRow] removed, kept so [onUndoDelete] can write the same rows back. */
+    private var lastDeleted: List<HistoryEntry> = emptyList()
+
+    private val undoChannel = Channel<Unit>(Channel.BUFFERED)
+
+    /**
+     * One-shot: a row was just deleted and can be undone. The host shows "Removed from history" with an
+     * Undo action and calls [onUndoDelete] if it is tapped. A channel, not state, so a re-subscribe can't
+     * replay a snackbar for a deletion the user already saw.
+     */
+    val undoOffers: Flow<Unit> = undoChannel.receiveAsFlow()
 
     private val periodScoped: Flow<PeriodScoped> =
         period.flatMapLatest { window ->
@@ -92,13 +108,29 @@ class ActivityViewModel(
         navigateTo(MangaDetail(mangaId))
     }
 
-    /** Forgets every read the row stands for. */
+    /**
+     * Forgets every read the row stands for, then offers an undo ([undoOffers]). Exactly restorable: only the
+     * read records go (the chapters, their progress and the series are untouched), and [RestoreHistory]
+     * writes each one back with its id and read time.
+     */
     fun onDeleteRow(row: HistoryRow) {
         viewModelScope.launch {
-            tryIo("Couldn't delete history for '${row.title}'") {
-                observeReadHistory().first().filter { it.rowKey() == row.key }.forEach { deleteHistory(it) }
+            val removed =
+                tryIo("Couldn't delete history for '${row.title}'") {
+                    observeReadHistory().first().filter { it.rowKey() == row.key }.onEach { deleteHistory(it) }
+                }.getOrNull()
+            if (!removed.isNullOrEmpty()) {
+                lastDeleted = removed
+                undoChannel.trySend(Unit)
             }
         }
+    }
+
+    /** The snackbar's Undo — put back what the last [onDeleteRow] removed. */
+    fun onUndoDelete() {
+        val entries = lastDeleted.takeIf { it.isNotEmpty() } ?: return
+        lastDeleted = emptyList()
+        viewModelScope.launch { tryIo("Couldn't restore history") { entries.forEach { restoreHistory(it) } } }
     }
 
     private data class PeriodScoped(

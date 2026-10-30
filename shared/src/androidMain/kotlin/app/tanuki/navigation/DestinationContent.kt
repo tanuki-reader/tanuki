@@ -1,5 +1,6 @@
 package app.tanuki.navigation
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import app.tanuki.core.navigation.Destination
 import app.tanuki.core.navigation.Bookmarks
@@ -36,7 +37,7 @@ import app.tanuki.features.source.SourceRoute
  * The Compose screen for [destination]: the one place a [Destination] is mapped to its `*Route`.
  *
  * [TanukiNavHost] renders it, owning the back stack and the transitions, and performs [onNavigate] (push
- * a leaf) and [onBack] (pop).
+ * a leaf) and [onBack] (pop). [snackbarHostState] is the host's one snackbar, for screens that offer an Undo.
  *
  * Exhaustive by construction (`when` over a sealed type), so a new [Destination] fails to compile here
  * until it has a screen.
@@ -45,12 +46,13 @@ import app.tanuki.features.source.SourceRoute
 fun DestinationContent(
     destination: Destination,
     onNavigate: (Destination) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    snackbarHostState: SnackbarHostState
 ) {
     when (destination) {
         TopLevelDestination.Library -> LibraryRoute(onNavigate = onNavigate)
         TopLevelDestination.Home -> HomeRoute(onNavigate = onNavigate)
-        TopLevelDestination.Activity -> ActivityRoute(onNavigate = onNavigate)
+        TopLevelDestination.Activity -> ActivityRoute(snackbarHostState = snackbarHostState, onNavigate = onNavigate)
         TopLevelDestination.Settings -> SettingsRoute(onNavigate = onNavigate)
         TopLevelDestination.Search -> GlobalSearchRoute(initialQuery = null, onNavigate = onNavigate, onBack = null)
         is GlobalSearch -> GlobalSearchRoute(initialQuery = destination.query, onNavigate = onNavigate, onBack = onBack)
@@ -60,7 +62,7 @@ fun DestinationContent(
         SettingsDownloads -> DownloadSettingsRoute(onNavigate = onNavigate, onBack = onBack)
         SettingsSources -> SourcesRoute(onBack = onBack)
         Downloads -> DownloadsRoute(onNavigate = onNavigate, onBack = onBack)
-        Bookmarks -> BookmarksRoute(onNavigate = onNavigate, onBack = onBack)
+        Bookmarks -> BookmarksRoute(onNavigate = onNavigate, onBack = onBack, snackbarHostState = snackbarHostState)
         is SourceBrowse -> SourceHomeRoute(sourceId = destination.sourceId, onNavigate = onNavigate, onBack = onBack)
         is SourceCatalogGrid ->
             SourceRoute(

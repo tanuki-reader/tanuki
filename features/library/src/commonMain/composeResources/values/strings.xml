@@ -61,4 +61,8 @@
     <string name="library_downloaded_no">Not downloaded</string>
     <string name="library_more">More options</string>
     <string name="library_menu_bookmarks">Bookmarks</string>
+
+    <!-- Empty-state action: "Add repo" when no source is installed, else "Browse sources" -->
+    <string name="library_action_add_repo">Add repo</string>
+    <string name="library_action_browse_sources">Browse sources</string>
 </resources>

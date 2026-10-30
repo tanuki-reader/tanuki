@@ -260,16 +260,26 @@ private struct PageImage: View {
     let ink: Color
     let onSize: ((CGSize) -> Void)?
 
+    /// Bumped by Retry: a new identity for the `LazyImage`, which requests this page again.
+    @State private var attempt = 0
+
     var body: some View {
         LazyImage(request: PageRequest.make(page)) { state in
             if let image = state.image {
                 image.resizable().aspectRatio(contentMode: .fit)
+                    .accessibilityLabel(tr("reader_page_indicator", Int(page.pageNumber) + 1, Int(page.pageCount), table: .reader))
             } else if state.error != nil {
-                Image(systemName: "exclamationmark.circle")
-                    .font(.largeTitle)
-                    .foregroundStyle(ink.opacity(0.6))
-                    .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil)
-                    .frame(height: placeholderHeight)
+                VStack(spacing: TK.Space.s4) {
+                    Text(tr("reader_page_error", Int(page.pageNumber) + 1, table: .reader))
+                        .tkStyle(.body)
+                        .foregroundStyle(ink)
+                    Button(tr("reader_retry", table: .reader)) { attempt += 1 }
+                        .buttonStyle(.glass)
+                }
+                .multilineTextAlignment(.center)
+                .padding(TK.Space.s8)
+                .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil)
+                .frame(height: placeholderHeight)
             } else {
                 // Before the page's size is known: a placeholder at a typical page's proportions.
                 ProgressView()
@@ -282,7 +292,7 @@ private struct PageImage: View {
         .onCompletion { result in
             if case let .success(response) = result { onSize?(response.image.size) }
         }
-        .accessibilityLabel(tr("reader_page_indicator", Int(page.pageNumber) + 1, Int(page.pageCount), table: .reader))
+        .id(attempt)
     }
 }
 

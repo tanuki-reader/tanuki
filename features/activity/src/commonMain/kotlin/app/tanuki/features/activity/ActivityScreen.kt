@@ -16,6 +16,10 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +36,8 @@ import app.tanuki.core.navigation.NavEvent
 import app.tanuki.features.activity.composable.HistoryList
 import app.tanuki.features.activity.composable.StatisticsView
 import app.tanuki.features.activity.resources.Res
+import app.tanuki.features.activity.resources.activity_history_removed
+import app.tanuki.features.activity.resources.activity_history_undo
 import app.tanuki.features.activity.resources.activity_tab_curve
 import app.tanuki.features.activity.resources.activity_tab_history
 import app.tanuki.features.activity.resources.activity_title
@@ -54,8 +60,19 @@ import org.jetbrains.compose.resources.stringResource
 fun ActivityRoute(
     modifier: Modifier = Modifier,
     viewModel: ActivityViewModel = metroViewModel(),
+    snackbarHostState: SnackbarHostState,
     onNavigate: (Destination) -> Unit
 ) {
+    val removedMessage = stringResource(Res.string.activity_history_removed)
+    val undoLabel = stringResource(Res.string.activity_history_undo)
+    LaunchedEffect(viewModel) {
+        // Latest wins: a newer deletion replaces the snackbar, and only it can be undone.
+        viewModel.undoOffers.collectLatest {
+            val result = snackbarHostState.showSnackbar(message = removedMessage, actionLabel = undoLabel, duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) viewModel.onUndoDelete()
+        }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.navEvents.collect { event ->
             when (event) {

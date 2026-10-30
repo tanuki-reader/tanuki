@@ -94,6 +94,28 @@ struct MangaScreen: View {
             Text(tr("manga_download_delete_all_message", table: .manga))
         }
         .alert(
+            tr("manga_selection_delete_title", Int(content.selection.deletableCount), table: .manga),
+            isPresented: sheetBinding(content, .confirmDeleteSelectionDownloads)
+        ) {
+            Button(tr("manga_download_delete_all_confirm", table: .manga), role: .destructive) {
+                model.vm.onConfirmDeleteSelectionDownloads()
+            }
+            Button(tr("manga_download_delete_all_cancel", table: .manga), role: .cancel) { model.vm.onDismissSheet() }
+        } message: {
+            Text(tr("manga_selection_delete_message", table: .manga))
+        }
+        .alert(
+            tr("manga_remove_library_title", table: .manga),
+            isPresented: sheetBinding(content, .confirmRemoveFromLibrary)
+        ) {
+            Button(tr("manga_remove_library_confirm", table: .manga), role: .destructive) {
+                model.vm.onConfirmRemoveFromLibrary()
+            }
+            Button(tr("manga_download_delete_all_cancel", table: .manga), role: .cancel) { model.vm.onDismissSheet() }
+        } message: {
+            Text(tr("manga_remove_library_message", table: .manga))
+        }
+        .alert(
             tr("manga_refresh_failed", table: .manga),
             isPresented: Binding(get: { content.refresh.failed }, set: { _ in })
         ) {
@@ -600,28 +622,50 @@ private struct ChapterRowView: View {
     let onDownload: () -> Void
     let onDeleteDownload: () -> Void
 
+    @State private var longPressed = false
+
     var body: some View {
         HStack(spacing: TK.Space.s3) {
-            if selecting {
-                Image(systemName: row.isSelected ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(row.isSelected ? Color.tk.accent : Color.tk.inkFaint)
-            } else if !row.isRead {
-                Circle().fill(Color.tk.accent).frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-            }
-            VStack(alignment: .leading, spacing: TK.Space.s0_5) {
-                Text(title)
-                    .tkStyle(.body)
-                    .foregroundStyle(row.isRead ? Color.tk.inkFaint : Color.tk.ink)
-                    .lineLimit(1)
-                if let meta {
-                    Text(meta)
-                        .tkStyle(.caption)
-                        .foregroundStyle(row.isRead ? Color.tk.inkFaint : Color.tk.inkMuted)
-                        .lineLimit(1)
+            // The row proper is one accessible button; the download control stays a sibling so it keeps
+            // its own focus. Tap + long-press gestures rather than a `Button`: a long-press attached to a
+            // Button can swallow or double-fire its tap.
+            HStack(spacing: TK.Space.s3) {
+                if selecting {
+                    Image(systemName: row.isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(row.isSelected ? Color.tk.accent : Color.tk.inkFaint)
+                        .accessibilityHidden(true)
+                } else if !row.isRead {
+                    Circle().fill(Color.tk.accent).frame(width: 8, height: 8)
+                        .accessibilityHidden(true)
                 }
+                VStack(alignment: .leading, spacing: TK.Space.s0_5) {
+                    Text(title)
+                        .tkStyle(.body)
+                        .foregroundStyle(row.isRead ? Color.tk.inkFaint : Color.tk.ink)
+                        .lineLimit(1)
+                    if let meta {
+                        Text(meta)
+                            .tkStyle(.caption)
+                            .foregroundStyle(row.isRead ? Color.tk.inkFaint : Color.tk.inkMuted)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 0)
             }
-            Spacer(minLength: 0)
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTap)
+            .onLongPressGesture {
+                longPressed.toggle()
+                onLongPress()
+            }
+            .sensoryFeedback(.selection, trigger: longPressed)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(row.isSelected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityValue(row.isRead ? "" : tr("ds_unread", table: .designSystem))
+            .accessibilityAction(.default, onTap)
+            // VoiceOver can't long-press: this is how it enters (and extends) a selection.
+            .accessibilityAction(named: tr("manga_chapter_select", table: .manga), onLongPress)
             if !selecting {
                 if row.bookmarkCount > 0 { bookmarkMark }
                 downloadControl
@@ -629,9 +673,6 @@ private struct ChapterRowView: View {
         }
         .padding(.horizontal, TK.Space.s5)
         .frame(minHeight: 64)
-        .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
-        .onLongPressGesture(perform: onLongPress)
     }
 
     private var title: String {

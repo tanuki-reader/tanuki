@@ -61,4 +61,7 @@
     <string name="library_downloaded_no">Não baixados</string>
     <string name="library_more">Mais opções</string>
     <string name="library_menu_bookmarks">Marcadores</string>
+
+    <string name="library_action_add_repo">Adicionar repo</string>
+    <string name="library_action_browse_sources">Explorar fontes</string>
 </resources>

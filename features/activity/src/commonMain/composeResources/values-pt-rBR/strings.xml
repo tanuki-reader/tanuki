@@ -96,4 +96,7 @@
     <string name="activity_month_dec">Dez</string>
     <string name="activity_chart_axis_date">Data</string>
     <string name="activity_chart_axis_chapters">Capítulos</string>
+
+    <string name="activity_history_removed">Removido do histórico</string>
+    <string name="activity_history_undo">Desfazer</string>
 </resources>

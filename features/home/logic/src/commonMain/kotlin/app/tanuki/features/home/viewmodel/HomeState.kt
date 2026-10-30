@@ -31,6 +31,9 @@ sealed interface HomeState {
     ) : HomeState {
         /** For You has nothing to show at all — both of its sections are empty. */
         val forYouIsEmpty: Boolean get() = continueReading.isEmpty() && newChapters.isEmpty()
+
+        /** At least one source is installed; picks "Browse sources" over "Add repo" for the empty action. */
+        val hasSources: Boolean get() = sourceGroups.isNotEmpty()
     }
 }
 

@@ -13,6 +13,8 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -123,11 +125,16 @@ fun TanukiNavHost(modifier: Modifier = Modifier) {
 
     // Every destination renders through DestinationContent, the mapping the iOS bridge shares; this host
     // contributes the back stack and the transitions.
+    // One snackbar for the whole app (the Scaffold lays it out above the bottom bar); screens that remove
+    // something show "Removed · Undo" through it.
+    val snackbarHostState = remember { SnackbarHostState() }
+
     val screen: @Composable (Destination) -> Unit = { destination ->
         DestinationContent(
             destination = destination,
             onNavigate = { navController.navigate(it) },
-            onBack = { navController.popBackStack() }
+            onBack = { navController.popBackStack() },
+            snackbarHostState = snackbarHostState
         )
     }
 
@@ -149,6 +156,7 @@ fun TanukiNavHost(modifier: Modifier = Modifier) {
         // Scaffold's content insets at zero means `innerPadding` reflects only the bottom bar's height, so
         // there's no double status-bar padding. The bar itself still pads for the system nav bar.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             // Slide the bar down + fade as leaves are pushed (and back up on pop), synced with the screen
             // transition, instead of popping out abruptly. Collapses to a fade under reduce-motion.

@@ -97,4 +97,8 @@
     <!-- Axis names the reading chart reads out to VoiceOver (iOS Charts). -->
     <string name="activity_chart_axis_date">Date</string>
     <string name="activity_chart_axis_chapters">Chapters</string>
+
+    <!-- Snackbar after a swipe-delete -->
+    <string name="activity_history_removed">Removed from history</string>
+    <string name="activity_history_undo">Undo</string>
 </resources>

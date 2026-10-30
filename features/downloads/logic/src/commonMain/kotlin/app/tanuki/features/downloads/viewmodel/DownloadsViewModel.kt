@@ -57,17 +57,23 @@ class DownloadsViewModel(
 ) : StateViewModel<DownloadsState>(dispatcher, logger, DownloadsState()) {
     private val busy = MutableStateFlow(false)
 
+    /** The series whose cancel is awaiting confirmation. An id, so the dialog tracks the live queue. */
+    private val confirmingSeries = MutableStateFlow<Uuid?>(null)
+
     override val state: Flow<DownloadsState> =
         combine(
             observeDownloadQueue(),
             observeDownloadHold(),
             busy,
-        ) { series, hold, busy ->
+            confirmingSeries,
+        ) { series, hold, busy, confirming ->
+            val items = series.map { it.toItem() }
             DownloadsState(
                 loading = false,
-                series = series.map { it.toItem() },
+                series = items,
                 hold = hold,
                 busy = busy,
+                confirmCancel = items.firstOrNull { it.mangaId == confirming },
                 // A constant per platform, read once rather than observed: where work runs is decided
                 // by which binding the graph has, and that cannot change while the app is running.
                 runsInBackground = downloadScheduler.runsInBackground,
@@ -86,8 +92,21 @@ class DownloadsViewModel(
         viewModelScope.launch { tryIo("Could not cancel a download") { cancelChapterDownloads(listOf(chapterId)) } }
     }
 
-    /** Take every chapter of one series out of the queue — the group header's action. */
+    /**
+     * The group header's cancel was tapped — asks first ([DownloadsState.confirmCancel]): a series can hold
+     * dozens of chapters, and there is no undo for a queue position.
+     */
     fun onCancelSeries(mangaId: Uuid) {
+        if (uiState.value.series.none { it.mangaId == mangaId && it.chapters.isNotEmpty() }) return
+        confirmingSeries.value = mangaId
+    }
+
+    /**
+     * The confirmation's "Cancel downloads" — take every chapter of [mangaId] out of the queue. Takes the id
+     * rather than reading the pending one: SwiftUI may dismiss its alert (clearing that) around the tap.
+     */
+    fun onConfirmCancelSeries(mangaId: Uuid) {
+        confirmingSeries.value = null
         val chapterIds =
             uiState.value.series
                 .firstOrNull { it.mangaId == mangaId }
@@ -96,6 +115,11 @@ class DownloadsViewModel(
                 .orEmpty()
         if (chapterIds.isEmpty()) return
         viewModelScope.launch { tryIo("Could not cancel a series' downloads") { cancelChapterDownloads(chapterIds) } }
+    }
+
+    /** The confirmation was dismissed; the queue is untouched. */
+    fun onDismissCancelSeries() {
+        confirmingSeries.value = null
     }
 
     /**

@@ -59,6 +59,7 @@ def parse(path: Path) -> dict:
 def table_name(module_dir: Path, root: Path) -> str:
     if module_dir == root / "shared":
         return "Localizable"
+    # `assets/designSystem` → DesignSystem: the generic control labels both UIs share.
     return module_dir.name[0].upper() + module_dir.name[1:]
 
 
@@ -93,7 +94,7 @@ def resources_of(module: Path) -> Path:
 
 def main(root: Path, out: Path) -> int:
     out.mkdir(parents=True, exist_ok=True)
-    modules = [root / "shared", *sorted((root / "features").iterdir())]
+    modules = [root / "shared", root / "assets/designSystem", *sorted((root / "features").iterdir())]
     problems = []
     for module in modules:
         resources = resources_of(module)

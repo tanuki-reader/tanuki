@@ -501,6 +501,23 @@
         }
       }
     },
+    "reader_page_error": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load page %1$lld"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não foi possível carregar a página %1$lld"
+          }
+        }
+      }
+    },
     "reader_page_indicator": {
       "extractionState": "manual",
       "localizations": {

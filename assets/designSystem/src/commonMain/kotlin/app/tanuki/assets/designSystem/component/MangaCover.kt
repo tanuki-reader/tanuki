@@ -15,14 +15,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.tanuki.assets.designSystem.TanukiRadii
 import app.tanuki.assets.designSystem.TanukiTheme
 import app.tanuki.assets.designSystem.coverGround
+import app.tanuki.assets.designSystem.resources.Res
+import app.tanuki.assets.designSystem.resources.ds_downloaded
+import app.tanuki.assets.designSystem.resources.ds_unread_count
+import org.jetbrains.compose.resources.pluralStringResource
+import org.jetbrains.compose.resources.stringResource
 
-private const val IMAGE_BOX_SIZE = 10
+private val DOWNLOADED_CHIP_SIZE = 20.dp
+private val DOWNLOADED_GLYPH_SIZE = 16.dp
 
 /**
  * The single manga-cover primitive for the whole app — the Library grid, the Activity leaderboard, and
@@ -64,14 +73,22 @@ fun MangaCover(
         image?.invoke(this)
 
         if (downloaded) {
+            // The check glyph sits on a surface chip so it stays legible over any cover art, and is named
+            // for TalkBack (a bare coloured dot said nothing to anyone).
+            val downloadedLabel = stringResource(Res.string.ds_downloaded)
             Box(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(TanukiTheme.spacing.lg)
-                    .size(IMAGE_BOX_SIZE.dp)
-                    .clip(CircleShape)
-                    .background(colors.success)
-            )
+                contentAlignment = Alignment.Center,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(TanukiTheme.spacing.lg)
+                        .size(DOWNLOADED_CHIP_SIZE)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .semantics { contentDescription = downloadedLabel }
+            ) {
+                DownloadedIcon(tint = colors.success, size = DOWNLOADED_GLYPH_SIZE)
+            }
         }
 
         if (unread > 0u) {
@@ -92,12 +109,14 @@ private fun UnreadBadge(
     modifier: Modifier = Modifier
 ) {
     val colors = TanukiTheme.colors
+    val label = pluralStringResource(Res.plurals.ds_unread_count, count.toInt(), count.toInt())
     Text(
         text = count.toString(),
         style = TanukiTheme.typography.numeric,
         color = MaterialTheme.colorScheme.onPrimary,
         modifier =
             modifier
+                .clearAndSetSemantics { contentDescription = label }
                 .clip(TanukiRadii.pillShape)
                 .background(colors.unread)
                 .padding(horizontal = 6.dp, vertical = 3.dp)

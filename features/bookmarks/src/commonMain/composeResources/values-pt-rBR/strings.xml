@@ -7,4 +7,7 @@
     <string name="bookmarks_chapter_number">Capítulo %1$s</string>
     <string name="bookmarks_chapter_untitled">Capítulo sem título</string>
     <string name="bookmarks_delete">Apagar marcador</string>
+
+    <string name="bookmarks_removed">Marcador removido</string>
+    <string name="bookmarks_undo">Desfazer</string>
 </resources>

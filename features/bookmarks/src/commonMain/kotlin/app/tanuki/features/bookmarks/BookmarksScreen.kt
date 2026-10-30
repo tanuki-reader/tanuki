@@ -19,6 +19,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,8 +47,10 @@ import app.tanuki.features.bookmarks.resources.bookmarks_chapter_number
 import app.tanuki.features.bookmarks.resources.bookmarks_chapter_untitled
 import app.tanuki.features.bookmarks.resources.bookmarks_delete
 import app.tanuki.features.bookmarks.resources.bookmarks_empty
+import app.tanuki.features.bookmarks.resources.bookmarks_removed
 import app.tanuki.features.bookmarks.resources.bookmarks_row
 import app.tanuki.features.bookmarks.resources.bookmarks_title
+import app.tanuki.features.bookmarks.resources.bookmarks_undo
 import app.tanuki.features.bookmarks.viewmodel.BookmarkRow
 import app.tanuki.features.bookmarks.viewmodel.BookmarkSeries
 import app.tanuki.features.bookmarks.viewmodel.BookmarksState
@@ -67,6 +73,7 @@ private val ThumbnailWidth = 36.dp
 fun BookmarksRoute(
     onNavigate: (Destination) -> Unit,
     onBack: () -> Unit,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
     viewModel: BookmarksViewModel = metroViewModel()
 ) {
@@ -77,6 +84,16 @@ fun BookmarksRoute(
                 is NavEvent.NavTo -> onNavigate(event.destination)
                 NavEvent.NavBack -> onBack()
             }
+        }
+    }
+
+    val removedMessage = stringResource(Res.string.bookmarks_removed)
+    val undoLabel = stringResource(Res.string.bookmarks_undo)
+    LaunchedEffect(viewModel) {
+        // Latest wins: a newer deletion replaces the snackbar, and only it can be undone.
+        viewModel.undoOffers.collectLatest {
+            val result = snackbarHostState.showSnackbar(message = removedMessage, actionLabel = undoLabel, duration = SnackbarDuration.Short)
+            if (result == SnackbarResult.ActionPerformed) viewModel.onUndoDelete()
         }
     }
 

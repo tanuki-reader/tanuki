@@ -6,6 +6,8 @@
     <string name="reader_page_indicator">%1$d / %2$d</string>
     <string name="reader_error_message">Couldn't load this chapter</string>
     <string name="reader_retry">Retry</string>
+    <!-- A page whose image failed to load, over its Retry. %1$d is the page number, from 1. -->
+    <string name="reader_page_error">Couldn't load page %1$d</string>
     <string name="reader_no_pages">This chapter has no pages</string>
     <!-- Chapter transition slide: overline above the chapter the reader just finished. -->
     <string name="reader_transition_finished">Finished</string>

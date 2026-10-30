@@ -4,6 +4,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,12 +27,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import app.tanuki.assets.designSystem.TanukiTheme
 import app.tanuki.assets.designSystem.component.EmptyLibraryIcon
+import app.tanuki.assets.designSystem.component.TanukiButton
+import app.tanuki.assets.designSystem.component.TanukiButtonVariant
 import app.tanuki.assets.designSystem.component.TanukiLoadingIndicator
 import app.tanuki.features.reader.LocalReaderInk
 import app.tanuki.features.reader.LocalPageImageLoader
 import app.tanuki.features.reader.resources.Res
 import app.tanuki.features.reader.resources.reader_end_subtitle
 import app.tanuki.features.reader.resources.reader_end_title
+import app.tanuki.features.reader.resources.reader_page_error
+import app.tanuki.features.reader.resources.reader_retry
 import app.tanuki.features.reader.resources.reader_transition_finished
 import app.tanuki.features.reader.resources.reader_transition_swipe_hint
 import app.tanuki.features.reader.resources.reader_transition_up_next
@@ -140,16 +145,19 @@ private fun ReaderPageImage(
     }
 
     if (fillHeight) {
-        Image(
-            painter = painter,
-            contentDescription = null,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .let { if (zoomable) it.zoomable(zoomState, onClick = { onToggleChrome() }) else it },
-            contentScale = ContentScale.Inside,
-            alignment = Alignment.Center
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Image(
+                painter = painter,
+                contentDescription = null,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .let { if (zoomable) it.zoomable(zoomState, onClick = { onToggleChrome() }) else it },
+                contentScale = ContentScale.Inside,
+                alignment = Alignment.Center
+            )
+            PageStatus(painterState, page.pageNumber, painter::restart)
+        }
         return
     }
 
@@ -157,13 +165,51 @@ private fun ReaderPageImage(
         decoded?.let { it.width / it.height }
             ?: ratios?.of(page.key)
             ?: DEFAULT_PAGE_ASPECT_RATIO
-    Image(
-        painter = painter,
-        contentDescription = null,
-        modifier = Modifier.fillMaxWidth().aspectRatio(ratio).clipToBounds(),
-        contentScale = ContentScale.FillWidth,
-        alignment = Alignment.TopCenter
-    )
+    Box(contentAlignment = Alignment.Center) {
+        Image(
+            painter = painter,
+            contentDescription = null,
+            modifier = Modifier.fillMaxWidth().aspectRatio(ratio).clipToBounds(),
+            contentScale = ContentScale.FillWidth,
+            alignment = Alignment.TopCenter
+        )
+        PageStatus(painterState, page.pageNumber, painter::restart)
+    }
+}
+
+/**
+ * What a page shows over its image until the image is in: a loader, or why it failed and a retry of that
+ * page alone ([onRetry] re-runs its request). Nothing once it has loaded. Text sits on the reader's ground.
+ */
+@Composable
+private fun PageStatus(
+    state: AsyncImagePainter.State,
+    pageNumber: Int,
+    onRetry: () -> Unit
+) {
+    when (state) {
+        is AsyncImagePainter.State.Success -> Unit
+        is AsyncImagePainter.State.Error -> {
+            Column(
+                modifier = Modifier.padding(TanukiTheme.spacing.x3l),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(TanukiTheme.spacing.lg)
+            ) {
+                Text(
+                    text = stringResource(Res.string.reader_page_error, pageNumber + 1),
+                    style = TanukiTheme.typography.body,
+                    color = LocalReaderInk.current,
+                    textAlign = TextAlign.Center
+                )
+                TanukiButton(
+                    text = stringResource(Res.string.reader_retry),
+                    onClick = onRetry,
+                    variant = TanukiButtonVariant.Tonal
+                )
+            }
+        }
+        else -> TanukiLoadingIndicator()
+    }
 }
 
 /**

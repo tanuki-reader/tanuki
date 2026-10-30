@@ -53,7 +53,7 @@ struct HomeScreen: View {
     @ViewBuilder
     private func forYou(_ content: HomeStateContent) -> some View {
         if content.forYouIsEmpty {
-            empty(tr("home_for_you_empty", table: .home))
+            empty(tr("home_for_you_empty", table: .home), hasSources: content.hasSources)
         }
         if !content.continueReading.isEmpty {
             Section(tr("home_continue_reading", table: .home)) {
@@ -95,7 +95,7 @@ struct HomeScreen: View {
     @ViewBuilder
     private func sources(_ content: HomeStateContent) -> some View {
         if content.sourceGroups.isEmpty {
-            empty(tr("home_sources_empty", table: .home))
+            empty(tr("home_sources_empty", table: .home), hasSources: content.hasSources)
         }
         ForEach(content.sourceGroups, id: \.lang) { group in
             Section {
@@ -130,11 +130,17 @@ struct HomeScreen: View {
 
     // MARK: Shared pieces
 
-    private func empty(_ message: String) -> some View {
+    private func empty(_ message: String, hasSources: Bool) -> some View {
         ContentUnavailableView {
             EmptyView()
         } description: {
             Text(message)
+        } actions: {
+            Button(tr(hasSources ? "home_action_browse_sources" : "home_action_add_repo", table: .home)) {
+                model.vm.onOpenSources()
+            }
+            .buttonStyle(.glassProminent)
+            .tint(Color.tk.accent)
         }
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)

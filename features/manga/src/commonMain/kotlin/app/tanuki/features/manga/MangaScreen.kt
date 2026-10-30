@@ -31,6 +31,8 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import app.tanuki.assets.designSystem.TanukiTheme
+import app.tanuki.assets.designSystem.component.TanukiButtonVariant
+import app.tanuki.assets.designSystem.component.TanukiDialog
 import app.tanuki.assets.designSystem.component.TanukiBottomSheet
 import app.tanuki.assets.designSystem.component.TanukiDetailTopBar
 import app.tanuki.assets.designSystem.component.TanukiLoadingIndicator
@@ -47,6 +49,13 @@ import app.tanuki.features.manga.composable.components.MangaRefreshError
 import app.tanuki.features.manga.composable.components.ReadingModeSheet
 import app.tanuki.features.manga.composable.components.ReadingStatusSheet
 import app.tanuki.features.manga.resources.Res
+import app.tanuki.features.manga.resources.manga_download_delete_all_cancel
+import app.tanuki.features.manga.resources.manga_download_delete_all_confirm
+import app.tanuki.features.manga.resources.manga_remove_library_confirm
+import app.tanuki.features.manga.resources.manga_remove_library_message
+import app.tanuki.features.manga.resources.manga_remove_library_title
+import app.tanuki.features.manga.resources.manga_selection_delete_message
+import app.tanuki.features.manga.resources.manga_selection_delete_title
 import app.tanuki.features.manga.resources.manga_not_found
 import app.tanuki.features.manga.viewmodel.MangaSheet
 import app.tanuki.features.manga.viewmodel.MangaState.ChapterSelection
@@ -58,6 +67,7 @@ import app.tanuki.features.manga.viewmodel.RecommendationsPlacement
 import dev.zacsweers.metrox.viewmodel.assistedMetroViewModel
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.delay
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 
 /** How long a failed-refresh banner stays up before it clears itself. */
@@ -324,5 +334,53 @@ private fun MangaScreen(
                 onDismiss = viewModel::onDismissSheet
             )
         }
+        if (content?.sheet == MangaSheet.ConfirmDeleteSelectionDownloads) {
+            ConfirmDialog(
+                title =
+                    pluralStringResource(
+                        Res.plurals.manga_selection_delete_title,
+                        content.selection.deletableCount,
+                        content.selection.deletableCount
+                    ),
+                message = stringResource(Res.string.manga_selection_delete_message),
+                confirmText = stringResource(Res.string.manga_download_delete_all_confirm),
+                onConfirm = viewModel::onConfirmDeleteSelectionDownloads,
+                onDismiss = viewModel::onDismissSheet
+            )
+        }
+        if (content?.sheet == MangaSheet.ConfirmRemoveFromLibrary) {
+            ConfirmDialog(
+                title = stringResource(Res.string.manga_remove_library_title),
+                message = stringResource(Res.string.manga_remove_library_message),
+                confirmText = stringResource(Res.string.manga_remove_library_confirm),
+                onConfirm = viewModel::onConfirmRemoveFromLibrary,
+                onDismiss = viewModel::onDismissSheet
+            )
+        }
+    }
+}
+
+/** A Danger confirmation: the ViewModel's confirm sheet decides when it shows, the buttons call back into it. */
+@Composable
+private fun ConfirmDialog(
+    title: String,
+    message: String,
+    confirmText: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    TanukiDialog(
+        title = title,
+        onDismiss = onDismiss,
+        dismissText = stringResource(Res.string.manga_download_delete_all_cancel),
+        confirmText = confirmText,
+        confirmVariant = TanukiButtonVariant.Danger,
+        onConfirm = onConfirm
+    ) {
+        Text(
+            text = message,
+            style = TanukiTheme.typography.body,
+            color = TanukiTheme.colors.textFaint
+        )
     }
 }

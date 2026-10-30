@@ -37,6 +37,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.tanuki.assets.designSystem.TanukiSpacing
 import app.tanuki.assets.designSystem.TanukiTheme
+import app.tanuki.assets.designSystem.resources.Res
+import app.tanuki.assets.designSystem.resources.ds_back
+import app.tanuki.assets.designSystem.resources.ds_clear_search
+import app.tanuki.assets.designSystem.resources.ds_search
+import org.jetbrains.compose.resources.stringResource
 
 /** The design system's Android app-bar height (`--appbar-h`). */
 private val AppBarHeight = TanukiSpacing.appBarHeight
@@ -122,7 +127,7 @@ fun TanukiDetailTopBar(
     ) {
         if (searchActive) {
             // Leading arrow exits search (not the screen), mirroring TanukiTopBar's library pattern.
-            TanukiIconButton(onClick = onSearchClose) { tint -> BackIcon(tint = tint) }
+            TanukiIconButton(onClick = onSearchClose, label = stringResource(Res.string.ds_back)) { tint -> BackIcon(tint = tint) }
             val focusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -159,7 +164,10 @@ fun TanukiDetailTopBar(
                 }
             )
             if (searchQuery.isNotEmpty()) {
-                TanukiIconButton(onClick = { onSearchQueryChange("") }) { tint -> CloseIcon(tint = tint) }
+                TanukiIconButton(
+                    onClick = { onSearchQueryChange("") },
+                    label = stringResource(Res.string.ds_clear_search)
+                ) { tint -> CloseIcon(tint = tint) }
             }
         } else {
             Box(
@@ -169,7 +177,7 @@ fun TanukiDetailTopBar(
                         .clip(CircleShape)
                         .background(containerColor.copy(alpha = (1f - collapse) * FLOATING_BACK_SCRIM_ALPHA))
             ) {
-                TanukiIconButton(onClick = onBack) { tint -> BackIcon(tint = tint) }
+                TanukiIconButton(onClick = onBack, label = stringResource(Res.string.ds_back)) { tint -> BackIcon(tint = tint) }
             }
             Text(
                 text = title,
@@ -188,7 +196,9 @@ fun TanukiDetailTopBar(
                 horizontalArrangement = Arrangement.spacedBy(TanukiTheme.spacing.xxs)
             ) {
                 if (onSearchOpen != null) {
-                    TanukiIconButton(onClick = onSearchOpen) { tint -> SearchIcon(tint = tint, size = 24.dp) }
+                    TanukiIconButton(onClick = onSearchOpen, label = stringResource(Res.string.ds_search)) { tint ->
+                        SearchIcon(tint = tint, size = 24.dp)
+                    }
                 }
                 actions()
             }

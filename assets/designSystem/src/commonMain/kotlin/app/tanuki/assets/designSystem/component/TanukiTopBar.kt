@@ -34,6 +34,12 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import app.tanuki.assets.designSystem.TanukiSpacing
 import app.tanuki.assets.designSystem.TanukiTheme
+import app.tanuki.assets.designSystem.resources.Res
+import app.tanuki.assets.designSystem.resources.ds_back
+import app.tanuki.assets.designSystem.resources.ds_clear_search
+import app.tanuki.assets.designSystem.resources.ds_filter
+import app.tanuki.assets.designSystem.resources.ds_search
+import org.jetbrains.compose.resources.stringResource
 
 /** The design system's Android app-bar height (`--appbar-h`). */
 private val AppBarHeight = TanukiSpacing.appBarHeight
@@ -100,7 +106,7 @@ fun TanukiTopBar(
                 .padding(horizontal = TanukiTheme.spacing.sm)
     ) {
         if (searchActive) {
-            TanukiIconButton(onClick = onSearchClose) { tint -> BackIcon(tint = tint) }
+            TanukiIconButton(onClick = onSearchClose, label = stringResource(Res.string.ds_back)) { tint -> BackIcon(tint = tint) }
             val focusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
             LaunchedEffect(Unit) { focusRequester.requestFocus() }
@@ -139,7 +145,10 @@ fun TanukiTopBar(
                 }
             )
             if (searchQuery.isNotEmpty()) {
-                TanukiIconButton(onClick = { onSearchQueryChange("") }) { tint ->
+                TanukiIconButton(
+                    onClick = { onSearchQueryChange("") },
+                    label = stringResource(Res.string.ds_clear_search)
+                ) { tint ->
                     CloseIcon(tint = tint)
                 }
             }
@@ -158,10 +167,16 @@ fun TanukiTopBar(
                 horizontalArrangement = Arrangement.spacedBy(TanukiTheme.spacing.xxs)
             ) {
                 if (onSearchOpen != null) {
-                    TanukiIconButton(onClick = onSearchOpen) { tint -> SearchIcon(tint = tint, size = 24.dp) }
+                    TanukiIconButton(onClick = onSearchOpen, label = stringResource(Res.string.ds_search)) { tint ->
+                        SearchIcon(tint = tint, size = 24.dp)
+                    }
                 }
                 if (onFilterClick != null) {
-                    TanukiIconButton(onClick = onFilterClick, active = filterActive) { tint ->
+                    TanukiIconButton(
+                        onClick = onFilterClick,
+                        active = filterActive,
+                        label = stringResource(Res.string.ds_filter)
+                    ) { tint ->
                         FilterIcon(tint = tint)
                     }
                 }

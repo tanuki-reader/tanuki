@@ -58,6 +58,7 @@
     <!-- Chapter multi-select: the contextual app bar and the bulk-action bar under the chapter list.
          The action labels sit under their glyphs in a six-up bar, so keep them short. -->
     <string name="manga_chapter_selected">Selected</string>
+    <string name="manga_chapter_select">Select</string>
     <string name="manga_selection_exit">Exit selection</string>
     <string name="manga_selection_select_all">Select all chapters</string>
     <string name="manga_selection_deselect_all">Deselect all chapters</string>
@@ -181,4 +182,14 @@
         <item quantity="one">%1$d bookmarked page</item>
         <item quantity="other">%1$d bookmarked pages</item>
     </plurals>
+
+    <!-- Destructive confirmations: bulk delete of a chapter selection's downloads, remove from library. -->
+    <plurals name="manga_selection_delete_title">
+        <item quantity="one">Delete %1$d chapter?</item>
+        <item quantity="other">Delete %1$d chapters?</item>
+    </plurals>
+    <string name="manga_selection_delete_message">Downloaded pages are removed from this device. Your reading progress is kept.</string>
+    <string name="manga_remove_library_title">Remove from library?</string>
+    <string name="manga_remove_library_message">Its downloaded chapters are deleted from this device, and it leaves all your categories.</string>
+    <string name="manga_remove_library_confirm">Remove</string>
 </resources>

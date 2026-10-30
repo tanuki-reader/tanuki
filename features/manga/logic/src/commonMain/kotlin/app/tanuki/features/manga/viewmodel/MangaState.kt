@@ -293,6 +293,8 @@ sealed interface MangaState {
      *   broader than "is downloaded": the same verb removes a finished chapter's files and takes an
      *   unfinished one out of the queue, so that a selection spanning both does the obvious thing rather
      *   than needing the user to work out which of two verbs applies to which row.
+     * @param deletableCount how many picked chapters [canDeleteDownload] covers; the number the delete
+     *   confirmation names.
      * @param allSelected whether every shown chapter is picked, which flips the select-all control into
      *   its "clear" meaning.
      */
@@ -304,6 +306,7 @@ sealed interface MangaState {
         val canMarkUnread: Boolean,
         val canDownload: Boolean,
         val canDeleteDownload: Boolean,
+        val deletableCount: Int,
         val allSelected: Boolean
     ) {
         /** Whether a selection is running — the screen swaps to its selection chrome exactly when true. */
@@ -322,6 +325,7 @@ sealed interface MangaState {
                     canMarkUnread = false,
                     canDownload = false,
                     canDeleteDownload = false,
+                    deletableCount = 0,
                     allSelected = false
                 )
         }
@@ -338,7 +342,7 @@ sealed interface MangaState {
 }
 
 /** A modal over the manga page. Screen state like any other, so both platforms show the same one. */
-enum class MangaSheet { Categories, ChapterFilter, ReadingStatus, ReadingMode, ConfirmDeleteDownloads, CoverPicker, MatchSearch, About }
+enum class MangaSheet { Categories, ChapterFilter, ReadingStatus, ReadingMode, ConfirmDeleteDownloads, ConfirmDeleteSelectionDownloads, ConfirmRemoveFromLibrary, CoverPicker, MatchSearch, About }
 
 /** The hero's metadata line in pieces; each platform formats and joins them. Nulls are left out. */
 data class HeroLine(

@@ -18,6 +18,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.tanuki.assets.designSystem.component.TanukiButton
+import app.tanuki.assets.designSystem.component.TanukiEmptyState
 import app.tanuki.assets.designSystem.component.TanukiSymbols
 import app.tanuki.assets.designSystem.component.TanukiLoadingIndicator
 import app.tanuki.assets.designSystem.component.TanukiMenu
@@ -25,10 +27,13 @@ import app.tanuki.assets.designSystem.component.TanukiMenuItem
 import app.tanuki.assets.designSystem.component.TanukiTopBar
 import app.tanuki.core.navigation.Destination
 import app.tanuki.core.navigation.NavEvent
-import app.tanuki.features.library.composable.EmptyView
 import app.tanuki.features.library.composable.LibraryView
 import app.tanuki.features.library.composable.components.LibraryBottomSheet
 import app.tanuki.features.library.resources.Res
+import app.tanuki.features.library.resources.library_action_add_repo
+import app.tanuki.features.library.resources.library_action_browse_sources
+import app.tanuki.features.library.resources.library_empty_message
+import app.tanuki.features.library.resources.library_empty_title
 import app.tanuki.features.library.resources.library_entry_count
 import app.tanuki.features.library.resources.library_filter_empty
 import app.tanuki.features.library.resources.library_menu_bookmarks
@@ -114,7 +119,25 @@ private fun LibraryScreen(
             }
 
             is Content if state.empty == LibraryEmpty.Library -> {
-                EmptyView(Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    TanukiEmptyState(
+                        title = stringResource(Res.string.library_empty_title),
+                        message = stringResource(Res.string.library_empty_message),
+                        action = {
+                            TanukiButton(
+                                text =
+                                    stringResource(
+                                        if (state.hasSources) {
+                                            Res.string.library_action_browse_sources
+                                        } else {
+                                            Res.string.library_action_add_repo
+                                        }
+                                    ),
+                                onClick = viewModel::onOpenSources
+                            )
+                        }
+                    )
+                }
             }
 
             is Content -> {

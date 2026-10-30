@@ -34,4 +34,7 @@
         <item quantity="one">há %1$d semana</item>
         <item quantity="other">há %1$d semanas</item>
     </plurals>
+
+    <string name="home_action_add_repo">Adicionar repo</string>
+    <string name="home_action_browse_sources">Explorar fontes</string>
 </resources>

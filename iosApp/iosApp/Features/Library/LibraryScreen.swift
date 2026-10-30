@@ -53,7 +53,7 @@ struct LibraryScreen: View {
             // their new places (and fade in or out) as a filter, sort, search or cover size changes them.
             Group {
                 if let empty = content.empty {
-                    emptyView(empty, query: content.searchQuery)
+                    emptyView(empty, query: content.searchQuery, hasSources: content.hasSources)
                         .transition(.opacity)
                 } else {
                     grid(content)
@@ -95,13 +95,19 @@ struct LibraryScreen: View {
     }
 
     @ViewBuilder
-    private func emptyView(_ empty: LibraryEmpty, query: String) -> some View {
+    private func emptyView(_ empty: LibraryEmpty, query: String, hasSources: Bool) -> some View {
         switch empty {
         case .library:
             ContentUnavailableView {
                 Label(tr("library_empty_title", table: .library), systemImage: "books.vertical")
             } description: {
                 Text(tr("library_empty_message", table: .library))
+            } actions: {
+                Button(tr(hasSources ? "library_action_browse_sources" : "library_action_add_repo", table: .library)) {
+                    model.vm.onOpenSources()
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Color.tk.accent)
             }
         case .search:
             ContentUnavailableView.search(text: query)

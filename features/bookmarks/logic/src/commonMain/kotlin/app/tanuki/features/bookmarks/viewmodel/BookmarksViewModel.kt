@@ -2,9 +2,11 @@ package app.tanuki.features.bookmarks.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tanuki.core.domain.bookmark.model.PageBookmark
 import app.tanuki.core.domain.bookmark.model.PageBookmarkEntry
 import app.tanuki.core.domain.bookmark.usecase.DeletePageBookmark
 import app.tanuki.core.domain.bookmark.usecase.ObserveAllPageBookmarks
+import app.tanuki.core.domain.bookmark.usecase.RestorePageBookmark
 import app.tanuki.core.domain.chapter.model.PageImage
 import app.tanuki.core.domain.common.service.DispatcherProvider
 import app.tanuki.core.domain.common.service.Logger
@@ -15,8 +17,11 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlin.uuid.Uuid
 
@@ -28,8 +33,9 @@ import kotlin.uuid.Uuid
 @ContributesIntoMap(AppScope::class, binding = binding<ViewModel>())
 @ViewModelKey
 class BookmarksViewModel(
-    observeAllPageBookmarks: ObserveAllPageBookmarks,
+    private val observeAllPageBookmarks: ObserveAllPageBookmarks,
     private val deletePageBookmark: DeletePageBookmark,
+    private val restorePageBookmark: RestorePageBookmark,
     dispatcher: DispatcherProvider,
     logger: Logger
 ) : StateViewModel<BookmarksState>(dispatcher, logger, BookmarksState.Loading) {
@@ -39,8 +45,38 @@ class BookmarksViewModel(
     /** Read the bookmarked page. */
     fun onOpen(row: BookmarkRow) = navigateTo(Reader(row.mangaId, row.chapterId, row.page))
 
+    /** The bookmark [onDelete] removed, kept so [onUndoDelete] can write the same one back. */
+    private var lastDeleted: PageBookmark? = null
+
+    private val undoChannel = Channel<Unit>(Channel.BUFFERED)
+
+    /**
+     * One-shot: a bookmark was just deleted and can be undone. The host shows "Bookmark removed" with an Undo
+     * action and calls [onUndoDelete] if it is tapped. A channel, not state, so a re-subscribe can't replay it.
+     */
+    val undoOffers: Flow<Unit> = undoChannel.receiveAsFlow()
+
+    /** Deletes the bookmark and offers an undo ([undoOffers]); [RestorePageBookmark] writes back the same row. */
     fun onDelete(id: Uuid) {
-        viewModelScope.launch { tryIo("Could not delete a bookmark") { deletePageBookmark(id) } }
+        viewModelScope.launch {
+            val removed =
+                tryIo("Could not delete a bookmark") {
+                    val bookmark = observeAllPageBookmarks().first().firstOrNull { it.bookmark.id == id }?.bookmark
+                    deletePageBookmark(id)
+                    bookmark
+                }.getOrNull()
+            if (removed != null) {
+                lastDeleted = removed
+                undoChannel.trySend(Unit)
+            }
+        }
+    }
+
+    /** The snackbar's Undo — put back the bookmark the last [onDelete] removed. */
+    fun onUndoDelete() {
+        val bookmark = lastDeleted ?: return
+        lastDeleted = null
+        viewModelScope.launch { tryIo("Could not restore a bookmark") { restorePageBookmark(bookmark) } }
     }
 }
 

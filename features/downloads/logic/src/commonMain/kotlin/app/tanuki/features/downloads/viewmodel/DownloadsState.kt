@@ -17,6 +17,8 @@ import kotlin.uuid.Uuid
  *   so this is the *only* thing that can explain a full queue standing still.
  * @property busy `true` while a queue-wide action is in flight, so a second tap can't fire a duplicate
  *   cancel-all across an already-emptying queue.
+ * @property confirmCancel the series whose "cancel" the user asked for and has not yet confirmed (its
+ *   [DownloadSeriesItem.title] and chapter count fill the dialog), or `null` when no dialog is up.
  * @property runsInBackground whether the platform keeps working the queue once the user leaves the app.
  *   `false` on iOS, where a download loop cannot run in the background for minutes — the screen says so
  *   rather than letting the user find out by returning to a queue that has not moved.
@@ -26,6 +28,7 @@ data class DownloadsState(
     val series: List<DownloadSeriesItem> = emptyList(),
     val hold: DownloadHold = DownloadHold.None,
     val busy: Boolean = false,
+    val confirmCancel: DownloadSeriesItem? = null,
     val runsInBackground: Boolean = true,
 ) {
     /** How many chapters the queue holds, across every series — the top bar's subtitle. */

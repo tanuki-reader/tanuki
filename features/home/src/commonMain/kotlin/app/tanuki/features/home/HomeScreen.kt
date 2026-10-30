@@ -22,6 +22,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.tanuki.assets.designSystem.TanukiTheme
 import app.tanuki.assets.designSystem.component.SectionHeader
 import app.tanuki.assets.designSystem.component.Segment
+import app.tanuki.assets.designSystem.component.TanukiButton
 import app.tanuki.assets.designSystem.component.TanukiEmptyState
 import app.tanuki.assets.designSystem.component.TanukiLoadingIndicator
 import app.tanuki.assets.designSystem.component.TanukiRowDivider
@@ -35,6 +36,8 @@ import app.tanuki.features.home.composable.LanguageSourceGroup
 import app.tanuki.features.home.composable.NewChapterRow
 import app.tanuki.features.home.composable.NewChapterRowDividerInset
 import app.tanuki.features.home.resources.Res
+import app.tanuki.features.home.resources.home_action_add_repo
+import app.tanuki.features.home.resources.home_action_browse_sources
 import app.tanuki.features.home.resources.home_continue_reading
 import app.tanuki.features.home.resources.home_for_you_empty
 import app.tanuki.features.home.resources.home_new_chapters
@@ -143,7 +146,10 @@ private fun ForYouView(
     val spacing = TanukiTheme.spacing
     if (content.forYouIsEmpty) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
-            TanukiEmptyState(message = stringResource(Res.string.home_for_you_empty))
+            TanukiEmptyState(
+                message = stringResource(Res.string.home_for_you_empty),
+                action = { SourcesAction(content.hasSources, viewModel::onOpenSources) }
+            )
         }
         return
     }
@@ -216,7 +222,10 @@ private fun SourcesView(
     val spacing = TanukiTheme.spacing
     if (content.sourceGroups.isEmpty()) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
-            TanukiEmptyState(message = stringResource(Res.string.home_sources_empty))
+            TanukiEmptyState(
+                message = stringResource(Res.string.home_sources_empty),
+                action = { SourcesAction(content.hasSources, viewModel::onOpenSources) }
+            )
         }
         return
     }
@@ -236,4 +245,19 @@ private fun SourcesView(
             )
         }
     }
+}
+
+/** The one action on Home's empty states: "Add repo" on a fresh install, "Browse sources" once some exist. */
+@Composable
+private fun SourcesAction(
+    hasSources: Boolean,
+    onClick: () -> Unit
+) {
+    TanukiButton(
+        text =
+            stringResource(
+                if (hasSources) Res.string.home_action_browse_sources else Res.string.home_action_add_repo
+            ),
+        onClick = onClick
+    )
 }

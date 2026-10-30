@@ -40,6 +40,16 @@ struct ReaderScreen: View {
             case let .content(content):
                 ReaderContentView(content: content, vm: model.vm, latest: { model.state as? ReaderStateContent })
             }
+            // Loading and the error have no chrome, so this is their way back.
+            if content == nil {
+                Button { model.vm.onBack() } label: { Image(systemName: "chevron.backward") }
+                    .buttonStyle(.glass(.clear))
+                    .accessibilityLabel(tr("reader_back", table: .reader))
+                    .environment(\.colorScheme, ReaderGround.scheme(nil))
+                    .padding(.horizontal, TK.Space.s4)
+                    .padding(.vertical, TK.Space.s2)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }
         }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
@@ -67,6 +77,12 @@ struct ReaderGround: View {
 
     static func ink(_ background: ReaderBackground?) -> Color {
         background == nil || background == .black ? Color.tk.readerPaper : Color.tk.readerSepiaInk
+    }
+
+    /// The scheme for what floats over the ground (the glass chrome and its labels), not the app's theme:
+    /// dark on black, light on paper and sepia.
+    static func scheme(_ background: ReaderBackground?) -> ColorScheme {
+        background == nil || background == .black ? .dark : .light
     }
 }
 
@@ -110,6 +126,8 @@ private struct ReaderContentView: View {
             }
             ReaderChrome(content: content, vm: vm)
         }
+        // Before `.sheet`, so the sheets keep the app's theme.
+        .environment(\.colorScheme, ReaderGround.scheme(content.background))
         .sheet(isPresented: Binding(get: { content.sheet != nil }, set: { if !$0 { vm.onDismissSheet() } })) {
             ReaderSheets(content: content, vm: vm)
         }

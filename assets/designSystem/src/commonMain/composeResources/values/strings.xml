@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Generic control labels the design-system components own (icon-button names, state words). Not
+         exported to iOS: SwiftUI has its own DesignSystem. -->
+    <string name="ds_back">Back</string>
+    <string name="ds_search">Search</string>
+    <string name="ds_clear_search">Clear search</string>
+    <string name="ds_filter">Filter</string>
+    <string name="ds_loading">Loading</string>
+    <string name="ds_unread">Unread</string>
+    <string name="ds_read">Read</string>
+    <plurals name="ds_unread_count">
+        <item quantity="one">%1$d unread</item>
+        <item quantity="other">%1$d unread</item>
+    </plurals>
+    <string name="ds_downloaded">Downloaded</string>
+</resources>

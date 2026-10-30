@@ -36,6 +36,7 @@ kotlin {
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)
             implementation(libs.compose.uiToolingPreview)
+            implementation(libs.compose.components.resources)
             // Cover art loading for MangaCoverTile. The MangaCover primitive stays loader-agnostic
             // (image slot); the tile is the app-level convenience that fills it via Coil's singleton
             // ImageLoader (configured in App.kt). Kept an implementation dep so consumers don't inherit it.
@@ -45,6 +46,13 @@ kotlin {
             implementation(libs.coil.network.core)
         }
     }
+}
+
+compose.resources {
+    // Deterministic package for the generated `Res`, as in the feature modules.
+    packageOfResClass = "app.tanuki.assets.designSystem.resources"
+    // Features read the generic labels (Unread/Read, ...) rather than each re-declaring them.
+    publicResClass = true
 }
 
 dependencies {

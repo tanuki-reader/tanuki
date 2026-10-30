@@ -52,6 +52,9 @@ import app.tanuki.features.downloads.composable.components.QueueGlyphSize
 import app.tanuki.features.downloads.resources.Res
 import app.tanuki.features.downloads.resources.downloads_cancel_all
 import app.tanuki.features.downloads.resources.downloads_cancel_all_confirm
+import app.tanuki.features.downloads.resources.downloads_cancel_series_confirm
+import app.tanuki.features.downloads.resources.downloads_cancel_series_message
+import app.tanuki.features.downloads.resources.downloads_cancel_series_title
 import app.tanuki.features.downloads.resources.downloads_cancel_all_dismiss
 import app.tanuki.features.downloads.resources.downloads_cancel_all_message
 import app.tanuki.features.downloads.resources.downloads_cancel_all_title
@@ -121,6 +124,8 @@ fun DownloadsRoute(
         onCancelAll = viewModel::onCancelAll,
         onOpenManga = viewModel::onOpenManga,
         onCancelSeries = viewModel::onCancelSeries,
+        onConfirmCancelSeries = viewModel::onConfirmCancelSeries,
+        onDismissCancelSeries = viewModel::onDismissCancelSeries,
         onCancelChapter = viewModel::onCancelChapter,
         onRetryChapter = viewModel::onRetryChapter,
         modifier = modifier
@@ -135,9 +140,9 @@ fun DownloadsRoute(
  * engine will do next. The only thing owned here is the confirmation for "cancel all", because a dialog
  * is a presentation decision.
  *
- * Only that one destructive action confirms. Cancelling one chapter, or one series, does not: those cost
- * the user a re-tap of a button they already know how to find, whereas emptying the whole queue is not
- * something they can reconstruct.
+ * Cancel-all and cancel-a-series confirm (the latter through [DownloadsState.confirmCancel], so both
+ * platforms ask); cancelling one chapter does not: that costs the user a re-tap of a button they
+ * already know how to find.
  */
 @Composable
 internal fun DownloadsScreen(
@@ -147,6 +152,8 @@ internal fun DownloadsScreen(
     onCancelAll: () -> Unit,
     onOpenManga: (Uuid) -> Unit,
     onCancelSeries: (Uuid) -> Unit,
+    onConfirmCancelSeries: (Uuid) -> Unit,
+    onDismissCancelSeries: () -> Unit,
     onCancelChapter: (Uuid) -> Unit,
     onRetryChapter: (Uuid) -> Unit,
     modifier: Modifier = Modifier
@@ -227,6 +234,23 @@ internal fun DownloadsScreen(
         ) {
             Text(
                 text = stringResource(Res.string.downloads_cancel_all_message),
+                style = TanukiTheme.typography.body,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    state.confirmCancel?.let { series ->
+        TanukiDialog(
+            title = pluralStringResource(Res.plurals.downloads_cancel_series_title, series.chapters.size, series.chapters.size),
+            onDismiss = onDismissCancelSeries,
+            confirmText = stringResource(Res.string.downloads_cancel_series_confirm),
+            onConfirm = { onConfirmCancelSeries(series.mangaId) },
+            dismissText = stringResource(Res.string.downloads_cancel_all_dismiss),
+            confirmVariant = TanukiButtonVariant.Danger
+        ) {
+            Text(
+                text = stringResource(Res.string.downloads_cancel_series_message, series.title),
                 style = TanukiTheme.typography.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

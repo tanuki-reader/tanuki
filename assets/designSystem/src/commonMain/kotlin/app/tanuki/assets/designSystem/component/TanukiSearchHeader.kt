@@ -18,6 +18,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.tooling.preview.Preview
 import app.tanuki.assets.designSystem.TanukiTheme
+import app.tanuki.assets.designSystem.resources.Res
+import app.tanuki.assets.designSystem.resources.ds_filter
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * A screen header pairing the [TanukiSearchBar] (taking the available width) with a trailing filter
@@ -60,7 +63,11 @@ fun TanukiSearchHeader(
             onSubmit = onSubmit,
             modifier = Modifier.weight(1f)
         )
-        TanukiIconButton(onClick = onFilterClick, active = filterActive) { tint ->
+        TanukiIconButton(
+            onClick = onFilterClick,
+            active = filterActive,
+            label = stringResource(Res.string.ds_filter)
+        ) { tint ->
             FilterIcon(tint = tint)
         }
     }

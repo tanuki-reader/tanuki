@@ -269,6 +269,7 @@ val generateIosStrings =
             root.asFileTree.matching {
                 include("shared/src/androidMain/res/values*/strings.xml")
                 include("features/*/src/commonMain/composeResources/values*/strings.xml")
+                include("assets/designSystem/src/commonMain/composeResources/values*/strings.xml")
             }
         )
         outputs.dir(root.dir("iosApp/iosApp/Strings"))

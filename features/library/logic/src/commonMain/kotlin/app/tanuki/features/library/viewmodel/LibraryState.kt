@@ -17,6 +17,8 @@ sealed interface LibraryState {
      * @property items the titles passing [filter] and [searchQuery], in [sort] order.
      * @property categories every category, for the sheet's category section, each marked when selected.
      * @property gridSize the cover size chosen in Appearance; each platform maps it to a minimum width.
+     * @property hasSources at least one source is installed; picks "Browse sources" over "Add repo" for the
+     *   empty library's action.
      */
     data class Content(
         val items: List<LibraryItem>,
@@ -26,7 +28,8 @@ sealed interface LibraryState {
         val categories: List<CategoryChip>,
         val sheetOpen: Boolean,
         val sheetTab: LibrarySheetTab,
-        val gridSize: LibraryGridSize
+        val gridSize: LibraryGridSize,
+        val hasSources: Boolean
     ) : LibraryState {
         /** Any filter is set — drives the toolbar's "filters on" indicator. */
         val filterActive: Boolean get() = filter.isActive

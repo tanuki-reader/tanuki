@@ -50,4 +50,11 @@
     <string name="downloads_error_verification">O site precisa de verificação</string>
     <string name="downloads_error_space">Sem espaço</string>
     <string name="downloads_error_unknown">O download falhou</string>
+
+    <plurals name="downloads_cancel_series_title">
+        <item quantity="one">Cancelar %1$d download?</item>
+        <item quantity="other">Cancelar %1$d downloads?</item>
+    </plurals>
+    <string name="downloads_cancel_series_message">%1$s sai da fila. Os capítulos já baixados no aparelho serão mantidos.</string>
+    <string name="downloads_cancel_series_confirm">Cancelar downloads</string>
 </resources>

@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The reader's chrome: clear Liquid Glass floating over the page, shown on tap and faded by the ViewModel
 /// after a few idle seconds. Nothing of it is on screen otherwise (the design system keeps the reader
-/// chrome-less by default).
+/// chrome-less by default). Its labels are bold and take their colour from the reader's ground (the colour
+/// scheme `ReaderContentView` sets), not the app theme.
 ///
 /// - **Top:** back · chapter title over the series name · bookmark this page · ⋯ (open in browser).
 /// - **Bottom:** previous chapter · page scrubber with "12 / 48" · next chapter, then **Chapters** and
@@ -43,7 +44,8 @@ struct ReaderChrome: View {
                     // Content from the source, never localized.
                     Text(content.mangaTitle)
                         .tkStyle(.caption)
-                        .foregroundStyle(Color.tk.inkMuted)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 .padding(.horizontal, TK.Space.s4)
@@ -53,7 +55,7 @@ struct ReaderChrome: View {
                 Button { vm.onToggleBookmark() } label: {
                     Image(systemName: content.isCurrentPageBookmarked ? "bookmark.fill" : "bookmark")
                         .symbolEffect(.bounce, value: content.isCurrentPageBookmarked)
-                        .foregroundStyle(content.isCurrentPageBookmarked ? Color.tk.accent : Color.tk.ink)
+                        .foregroundStyle(content.isCurrentPageBookmarked ? Color.tk.accent : Color.primary)
                 }
                 .buttonStyle(.glass(.clear))
                 .accessibilityLabel(tr(content.isCurrentPageBookmarked ? "reader_bookmark_remove" : "reader_bookmark_add", table: .reader))
@@ -123,6 +125,7 @@ private struct PageScrubber: View {
         VStack(spacing: 0) {
             Text(tr("reader_page_indicator", shown + 1, max(count, 1), table: .reader))
                 .tkStyle(.caption)
+                .fontWeight(.semibold)
                 .monospacedDigit()
             if count > 1 {
                 Slider(

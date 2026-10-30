@@ -17,8 +17,10 @@ import app.tanuki.core.domain.library.usecase.ObserveLibraryPreferences
 import app.tanuki.core.domain.library.usecase.UpdateLibraryPreferences
 import app.tanuki.core.domain.manga.model.ReadingStatus
 import app.tanuki.core.domain.settings.usecase.ObserveLibraryGridSize
+import app.tanuki.core.domain.source.usecase.ObserveVisibleSources
 import app.tanuki.core.navigation.Bookmarks
 import app.tanuki.core.navigation.MangaDetail
+import app.tanuki.core.navigation.SettingsSources
 import app.tanuki.core.presentation.StateViewModel
 import app.tanuki.features.library.viewmodel.LibraryState.Content
 import app.tanuki.features.library.viewmodel.LibraryState.Loading
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlin.uuid.Uuid
 
@@ -51,6 +54,7 @@ class LibraryViewModel(
     observeLibraryPreferences: ObserveLibraryPreferences,
     private val updateLibraryPreferences: UpdateLibraryPreferences,
     observeLibraryGridSize: ObserveLibraryGridSize,
+    observeVisibleSources: ObserveVisibleSources,
     dispatcher: DispatcherProvider,
     logger: Logger
 ) : StateViewModel<LibraryState>(dispatcher, logger, Loading) {
@@ -82,6 +86,12 @@ class LibraryViewModel(
             current.copy(filter = current.filter.copy(categoryIds = current.filter.categoryIds intersect existing))
         }
 
+    /**
+     * Whether any source is installed. Seeded with `false`: the sources answer only once their bundles are
+     * read, and the grid must not wait on that. ponytail: an empty library may show "Add repo" for a beat.
+     */
+    private val hasSources: Flow<Boolean> = observeVisibleSources().map { it.isNotEmpty() }.onStart { emit(false) }
+
     override val state: Flow<LibraryState> =
         combine(
             observeLibrary(
@@ -91,7 +101,7 @@ class LibraryViewModel(
             ),
             observeCategories(),
             preferences,
-            combine(searchQuery, sheetOpen, sheetTab, ::Knobs),
+            combine(searchQuery, sheetOpen, sheetTab, hasSources, ::Knobs),
             observeLibraryGridSize()
         ) { library, categories, preferences, knobs, gridSize ->
             Content(
@@ -102,13 +112,19 @@ class LibraryViewModel(
                 categories = categories.map { it.toChip(preferences.filter.categoryIds) },
                 sheetOpen = knobs.sheetOpen,
                 sheetTab = knobs.sheetTab,
-                gridSize = gridSize
+                gridSize = gridSize,
+                hasSources = knobs.hasSources
             )
         }
 
     /** A library cover was tapped — open that manga's detail screen. */
     fun onMangaClick(mangaId: Uuid) {
         navigateTo(MangaDetail(mangaId))
+    }
+
+    /** The empty library's single action — open Settings → Sources, where repos are added. */
+    fun onOpenSources() {
+        navigateTo(SettingsSources)
     }
 
     fun onSearchQueryChange(query: String) {
@@ -192,6 +208,7 @@ class LibraryViewModel(
     private data class Knobs(
         val query: String,
         val sheetOpen: Boolean,
-        val sheetTab: LibrarySheetTab
+        val sheetTab: LibrarySheetTab,
+        val hasSources: Boolean
     )
 }

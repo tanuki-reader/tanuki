@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The download queue, grouped by series. Every control is one `DownloadsViewModel` call, and none edits
 /// the list: the queue's own flow moves the rows. The only local state is the "cancel all" confirmation,
-/// a presentation decision (as on Android).
+/// a presentation decision (as on Android); cancelling a series confirms through the ViewModel's `confirmCancel`.
 struct DownloadsScreen: View {
     @Binding var path: [Route]
     @State private var model = ScreenModel({ $0.downloadsViewModel() }, uiState: \.uiState)
@@ -36,6 +36,22 @@ struct DownloadsScreen: View {
                 }
             } message: {
                 Text(tr("downloads_cancel_all_message", table: .downloads))
+            }
+            .alert(
+                tr("downloads_cancel_series_title", state.confirmCancel?.chapters.count ?? 0, table: .downloads),
+                isPresented: Binding(
+                    get: { state.confirmCancel != nil },
+                    set: { if !$0 { model.vm.onDismissCancelSeries() } }
+                )
+            ) {
+                Button(tr("downloads_cancel_all_dismiss", table: .downloads), role: .cancel) {}
+                if let series = state.confirmCancel {
+                    Button(tr("downloads_cancel_series_confirm", table: .downloads), role: .destructive) {
+                        model.vm.onConfirmCancelSeries(mangaId: series.mangaId)
+                    }
+                }
+            } message: {
+                Text(tr("downloads_cancel_series_message", state.confirmCancel?.title ?? "", table: .downloads))
             }
             .task { await model.observe() }
             .navEvents(model.vm.navEvents, path: $path)

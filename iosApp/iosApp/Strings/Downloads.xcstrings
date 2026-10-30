@@ -120,6 +120,81 @@
         }
       }
     },
+    "downloads_cancel_series_confirm": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancel downloads"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar downloads"
+          }
+        }
+      }
+    },
+    "downloads_cancel_series_message": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ is removed from the queue. Chapters already on your device are kept."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ sai da fila. Os capítulos já baixados no aparelho serão mantidos."
+          }
+        }
+      }
+    },
+    "downloads_cancel_series_title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cancel %1$lld download?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cancel %1$lld downloads?"
+                }
+              }
+            }
+          }
+        },
+        "pt-BR": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cancelar %1$lld download?"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Cancelar %1$lld downloads?"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "downloads_chapter_number": {
       "extractionState": "manual",
       "localizations": {

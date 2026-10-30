@@ -57,5 +57,14 @@ struct CoverTile: View {
             .clipShape(RoundedRectangle(cornerRadius: TK.Radius.sm, style: .continuous))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityLabel)
+            .accessibilityValue(accessibilityStatus)
+    }
+
+    /// What the badge and pill say, spoken after the title ("3 unread, In library"), so folding the tile
+    /// into one element doesn't drop them.
+    private var accessibilityStatus: String {
+        [unread > 0 ? tr("ds_unread_count", unread, table: .designSystem) : nil, inLibraryLabel]
+            .compactMap { $0 }
+            .joined(separator: ", ")
     }
 }

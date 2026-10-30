@@ -3,6 +3,7 @@
 /// The string tables, one per module. See `tr(_:_:table:)`.
 enum StringTable: String {
     case localizable = "Localizable"
+    case designSystem = "DesignSystem"
     case activity = "Activity"
     case bookmarks = "Bookmarks"
     case downloads = "Downloads"

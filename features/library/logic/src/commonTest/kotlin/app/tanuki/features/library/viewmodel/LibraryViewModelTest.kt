@@ -16,6 +16,10 @@ import app.tanuki.core.domain.manga.model.PublishStatus
 import app.tanuki.core.domain.manga.model.ReadingStatus
 import app.tanuki.core.domain.settings.model.LibraryGridSize
 import app.tanuki.core.domain.settings.usecase.ObserveLibraryGridSize
+import app.tanuki.core.domain.source.model.SourceMeta
+import app.tanuki.core.domain.source.usecase.ObserveVisibleSources
+import app.tanuki.core.navigation.NavEvent
+import app.tanuki.core.navigation.SettingsSources
 import app.tanuki.core.domain.library.model.LibraryPreferences
 import app.tanuki.core.domain.library.usecase.ObserveLibraryPreferences
 import app.tanuki.core.domain.library.usecase.UpdateLibraryPreferences
@@ -28,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -272,6 +277,33 @@ class LibraryViewModelTest {
         job.cancel()
     }
 
+    @Test
+    fun `the empty library's action opens Settings sources`() = runTest {
+        val world = World()
+        val viewModel = world.viewModel()
+        val job = collect(viewModel)
+
+        viewModel.onOpenSources()
+        runCurrent()
+
+        assertEquals(NavEvent.NavTo(SettingsSources), viewModel.navEvents.first())
+        job.cancel()
+    }
+
+    @Test
+    fun `hasSources is false until a source is installed`() = runTest {
+        val world = World()
+        val viewModel = world.viewModel()
+        val job = collect(viewModel)
+        assertFalse((viewModel.uiState.value as Content).hasSources)
+
+        world.sources.value = listOf(sourceMeta())
+        runCurrent()
+
+        assertTrue((viewModel.uiState.value as Content).hasSources)
+        job.cancel()
+    }
+
     /** Keeps `uiState` subscribed for the body of a test; the pipeline runs only while it is. */
     private fun TestScope.collect(viewModel: LibraryViewModel): Job {
         val job = launch { viewModel.uiState.collect {} }
@@ -289,6 +321,7 @@ class LibraryViewModelTest {
         val categories = MutableStateFlow(listOf(Category(id = SHELF_ID, name = Text("Shelf"))))
         val preferences = MutableStateFlow(LibraryPreferences())
         val gridSize = MutableStateFlow(LibraryGridSize.Medium)
+        val sources = MutableStateFlow(emptyList<SourceMeta>())
 
         /** When set, writes never land: what the screen shows can only come from the ViewModel itself. */
         var storeIsSlow = false
@@ -300,6 +333,10 @@ class LibraryViewModelTest {
                 observeLibraryPreferences = FakeLibraryPreferences(preferences),
                 updateLibraryPreferences = FakeLibraryPreferences(preferences) { storeIsSlow },
                 observeLibraryGridSize = FakeObserveLibraryGridSize(gridSize),
+                observeVisibleSources =
+                    object : ObserveVisibleSources {
+                        override fun invoke(): Flow<List<SourceMeta>> = sources
+                    },
                 dispatcher = ImmediateDispatchers,
                 logger = SilentLogger
             )
@@ -379,3 +416,5 @@ private fun manga(
         readingStatus = ReadingStatus.READING,
         publishStatus = PublishStatus.ONGOING
     )
+
+private fun sourceMeta(): SourceMeta = SourceMeta(id = "mangadex", name = Text("mangadex"), lang = Text("en"), nsfw = false)

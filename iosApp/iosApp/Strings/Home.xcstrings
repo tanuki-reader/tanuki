@@ -1,6 +1,40 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "home_action_add_repo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add repo"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar repo"
+          }
+        }
+      }
+    },
+    "home_action_browse_sources": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Browse sources"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Explorar fontes"
+          }
+        }
+      }
+    },
     "home_chapter_range": {
       "extractionState": "manual",
       "localizations": {

@@ -34,4 +34,8 @@
         <item quantity="one">%1$d week ago</item>
         <item quantity="other">%1$d weeks ago</item>
     </plurals>
+
+    <!-- Empty-state action: "Add repo" when no source is installed, else "Browse sources" -->
+    <string name="home_action_add_repo">Add repo</string>
+    <string name="home_action_browse_sources">Browse sources</string>
 </resources>

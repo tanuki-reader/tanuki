@@ -17,6 +17,7 @@ import app.tanuki.core.domain.history.usecase.GetMostRead
 import app.tanuki.core.domain.history.usecase.GetReadingActivity
 import app.tanuki.core.domain.history.usecase.ObserveReadHistory
 import app.tanuki.core.domain.history.usecase.ObserveReadingStats
+import app.tanuki.core.domain.history.usecase.RestoreHistory
 import app.tanuki.core.domain.manga.model.Manga
 import app.tanuki.core.domain.manga.model.MangaCover
 import app.tanuki.core.domain.manga.model.PublishStatus
@@ -30,6 +31,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
@@ -185,6 +187,34 @@ class ActivityViewModelTest {
     }
 
     @Test
+    fun `deleting a row offers an undo that writes the same entries back`() = runTest {
+        val world = World()
+        val eleceed = manga("Eleceed")
+        world.history.value = listOf(entry(eleceed, 1.0, at(10, 9, 20, 0)), entry(eleceed, 2.0, at(10, 9, 21, 0)))
+        val viewModel = world.viewModel()
+        val job = collect(viewModel)
+        val offers = mutableListOf<Unit>()
+        val watching = launch { viewModel.undoOffers.collect { offers += it } }
+        val row = (viewModel.uiState.value as Loaded).history.single().rows.single()
+
+        viewModel.onDeleteRow(row)
+        runCurrent()
+        assertEquals(1, offers.size)
+        assertTrue(world.restored.isEmpty())
+
+        viewModel.onUndoDelete()
+        runCurrent()
+        assertEquals(world.history.value, world.restored)
+
+        // Nothing left to undo: a second tap is a no-op.
+        viewModel.onUndoDelete()
+        runCurrent()
+        assertEquals(2, world.restored.size)
+        watching.cancel()
+        job.cancel()
+    }
+
+    @Test
     fun `the tab lives in state and rank changes are words`() = runTest {
         val world = World()
         val viewModel = world.viewModel()
@@ -246,6 +276,7 @@ class ActivityViewModelTest {
 
         val history = MutableStateFlow(emptyList<HistoryEntry>())
         val deleted = mutableListOf<Uuid>()
+        val restored = mutableListOf<HistoryEntry>()
 
         /** Per-day counts the period's activity reports; `null` = one point holding the period's ordinal. */
         var activity: List<Int>? = null
@@ -267,6 +298,12 @@ class ActivityViewModelTest {
                     object : DeleteHistory {
                         override suspend fun invoke(entry: HistoryEntry) {
                             deleted += entry.id
+                        }
+                    },
+                restoreHistory =
+                    object : RestoreHistory {
+                        override suspend fun invoke(entry: HistoryEntry) {
+                            restored += entry
                         }
                     },
                 dispatcher = ImmediateDispatchers,
