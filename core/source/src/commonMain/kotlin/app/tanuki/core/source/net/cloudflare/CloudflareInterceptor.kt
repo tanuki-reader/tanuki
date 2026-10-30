@@ -4,6 +4,7 @@ import app.tanuki.core.domain.common.service.Logger
 import app.tanuki.core.domain.common.service.error
 import app.tanuki.core.domain.common.service.info
 import app.tanuki.core.source.net.cookie.parseCookieHeader
+import app.tanuki.core.source.net.guestScope
 import app.tanuki.core.source.net.cookie.renderCookieHeader
 import io.ktor.client.plugins.api.ClientPlugin
 import io.ktor.client.plugins.api.Send
@@ -33,7 +34,8 @@ import kotlin.time.TimeSource
  *
  * It retries **at most once** per call: if the replay is itself challenged the clearance is dropped and
  * the challenged response is returned, so a hard block can't spin the WebView in a loop. The solver is
- * independent of the WASM loader — this file knows nothing about sources.
+ * independent of the WASM loader — this file knows nothing about sources beyond a request's
+ * [app.tanuki.core.source.net.GuestScope].
  *
  * Solving is **single-flight per host** ([HostSolveGate]). Requests arrive in bursts — the reader alone
  * prefetches a window of pages in parallel — and a burst against a fresh host is challenged *together*,
@@ -55,6 +57,9 @@ fun cloudflarePlugin(
     createClientPlugin("CloudflareInterceptor") {
         val solves = HostSolveGate(timeSource)
         on(Send) { request ->
+            // A guest gets clearances, and solves, only for its own site. A solve hands over every cookie
+            // the browser holds for the host, logins included, so it must not answer a foreign host.
+            if (request.guestScope()?.covers(request.url.host) == false) return@on proceed(request)
             val attempted = applyClearance(request, store)
             val call = proceed(request)
             if (!call.response.isCloudflareChallenge()) return@on call

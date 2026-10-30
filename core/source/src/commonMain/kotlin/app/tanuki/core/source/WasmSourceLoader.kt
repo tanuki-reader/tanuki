@@ -25,6 +25,7 @@ import app.tanuki.core.source.abi.SourceCodec
 import app.tanuki.core.source.abi.Wire
 import app.tanuki.core.source.abi.Wire.SourceMetaWire
 import app.tanuki.core.source.abi.toDomain
+import app.tanuki.core.source.runtime.GuestHost
 import app.tanuki.core.source.runtime.SourceHost
 import app.tanuki.core.source.runtime.WasmEngine
 import app.tanuki.core.source.runtime.WasmModule
@@ -81,7 +82,8 @@ import kotlinx.coroutines.withContext
  * the `fetch*` path caches:
  * `SOURCE_META` runs against a [withTransientModule] instance, because it is asked of every installed
  * bundle rather than of the source the user is looking at. The shared [host] is bound to every module's
- * imports, so all source HTTP flows through one Ktor client.
+ * imports, so all source HTTP flows through one Ktor client — through a [GuestHost] per instance, which
+ * tells it the site the source declares, so a source only ever uses its own site's cookies.
  *
  * [observeInstalledSources] and [fetchChapterPages] map straight to pre-persistence domain types. [fetchMangaList],
  * [fetchMangaDetails] and [fetchChapterList] return browse-shaped types ([MangaPage], [MangaListing],
@@ -394,7 +396,7 @@ class WasmSourceLoader(
      * otherwise. Called holding one of [SourceModules.permits], which is what bounds how many exist.
      */
     private suspend fun take(sourceId: String, pool: SourceModules): WasmModule = modulesLock.withLock {
-        pool.idle.removeLastOrNull() ?: instantiate(sourceId)
+        pool.idle.removeLastOrNull() ?: instantiate(sourceId, scopeHttp = true)
     }
 
     /**
@@ -435,18 +437,35 @@ class WasmSourceLoader(
         }
     }
 
-    /** Reads [sourceId]'s bundle, instantiates it and checks that its ABI version is one this host runs. */
-    private suspend fun instantiate(sourceId: String): WasmModule {
+    /**
+     * Reads [sourceId]'s bundle, instantiates it and checks that its ABI version is one this host runs.
+     *
+     * With [scopeHttp] the instance is also asked for its `SOURCE_META` base URL, which confines the stored
+     * cookies and Cloudflare clearances its HTTP may carry to that site (see [GuestHost]). Only a running
+     * guest can declare it, hence after instantiation. The metadata path skips this: it runs SOURCE_META
+     * alone, and an instance with no declared site gets no stored credentials anyway.
+     */
+    private suspend fun instantiate(sourceId: String, scopeHttp: Boolean = false): WasmModule {
         val bytes = bundleStore.readBundle(sourceId)
             ?: error("Source \"$sourceId\" is not installed.")
-        return engine.instantiate(sourceId, bytes, host).also { module ->
+        val guestHost = GuestHost(host)
+        val module = engine.instantiate(sourceId, bytes, guestHost)
+        try {
             val version = module.callReturningI32(SourceAbi.Exports.ABI_VERSION)
             require(SourceAbi.isSupported(version)) {
                 val why = if (version > SourceAbi.VERSION) "needs an app update" else "is outdated"
                 "Source \"$sourceId\" targets ABI v$version and $why: the host runs " +
                     "v${SourceAbi.MIN_SUPPORTED}..v${SourceAbi.VERSION}."
             }
+            if (scopeHttp) {
+                guestHost.baseUrl =
+                    SourceCodec.decode<SourceMetaWire>(module.call(SourceAbi.Exports.SOURCE_META, EMPTY)).baseUrl
+            }
+        } catch (failure: Exception) {
+            module.close() // never handed out, so nothing else would close it
+            throw failure
         }
+        return module
     }
 
     /**

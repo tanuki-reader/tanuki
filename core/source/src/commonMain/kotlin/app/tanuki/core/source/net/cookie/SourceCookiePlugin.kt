@@ -1,5 +1,7 @@
 package app.tanuki.core.source.net.cookie
 
+import app.tanuki.core.source.net.guestScope
+import app.tanuki.core.source.net.requireRemoteTarget
 import io.ktor.client.plugins.api.ClientPlugin
 import io.ktor.client.plugins.api.Send
 import io.ktor.client.plugins.api.createClientPlugin
@@ -34,6 +36,15 @@ fun sourceCookiePlugin(jar: SourceCookieJar): ClientPlugin<Unit> =
     createClientPlugin("SourceCookieJar") {
         on(Send) { request ->
             val host = request.url.host
+
+            request.guestScope()?.let { scope ->
+                // Innermost, so this sees every physical request, redirect hops included: the one place
+                // a guest's local-network check can't be walked around by a redirect.
+                requireRemoteTarget(request.url)
+                // Not the guest's site: it goes out with only the cookies the guest set itself, and the
+                // reply's are dropped, so a source can neither borrow nor plant another site's session.
+                if (!scope.covers(host)) return@on proceed(request)
+            }
 
             // The guest's own header wins on a name collision, so `putAll` order matters here.
             val merged = jar.get(host).toMutableMap()

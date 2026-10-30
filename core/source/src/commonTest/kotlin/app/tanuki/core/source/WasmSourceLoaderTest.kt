@@ -14,6 +14,7 @@ import app.tanuki.core.source.abi.SourceAbi
 import app.tanuki.core.source.abi.SourceAbiException
 import app.tanuki.core.source.abi.SourceCodec
 import app.tanuki.core.source.abi.Wire
+import app.tanuki.core.source.runtime.GuestHost
 import app.tanuki.core.source.runtime.SourceHost
 import app.tanuki.core.source.runtime.WasmEngine
 import app.tanuki.core.source.runtime.WasmModule
@@ -272,6 +273,20 @@ class WasmSourceLoaderTest {
             // installed source — for sources the user may never open. Each is closed on the way out.
             assertEquals(emptyList(), engine.openIds())
             assertEquals(ids.size, engine.instantiated.size)
+        }
+
+    @Test
+    fun `a fetch instance's HTTP is scoped to the site its source declares - a metadata instance to none`() =
+        runTest {
+            val engine = FakeWasmEngine(metas = mapOf("mangadex" to metaWire("mangadex", "MangaDex")))
+            val loader = loader(engine, FakeBundleStore("mangadex"))
+
+            loader.observeInstalledSources().first()
+            loader.fetchMangaList("mangadex")
+
+            val (metadata, fetch) = engine.hosts.map { (it as GuestHost).baseUrl }
+            assertNull(metadata, "an instance that only reports metadata never gets a site")
+            assertEquals("https://mangadex.test", fetch)
         }
 
     @Test
@@ -931,6 +946,9 @@ private class FakeWasmEngine(
      */
     val instantiated: MutableList<Pair<String, FakeWasmModule>> = mutableListOf()
 
+    /** The host each [instantiate] was bound to, in the same order as [instantiated]. */
+    val hosts: MutableList<SourceHost> = mutableListOf()
+
     override fun instantiate(
         sourceId: String,
         wasmBytes: ByteArray,
@@ -950,7 +968,10 @@ private class FakeWasmEngine(
                     in overLimit -> { _ -> throw guestLimitExceeded(sourceId) }
                     else -> null
                 }
-        ).also { instantiated += sourceId to it }
+        ).also {
+            instantiated += sourceId to it
+            hosts += host
+        }
 
     private fun park(caller: CoroutineContext) {
         parked.update { it + 1 }
@@ -986,7 +1007,8 @@ private class FakeWasmModule(
         input: ByteArray,
         caller: CoroutineContext
     ): ByteArray {
-        onCall?.invoke(caller)
+        // The loader asks every fresh fetch instance for its site; metadata never parks or runs over budget.
+        if (export != SourceAbi.Exports.SOURCE_META) onCall?.invoke(caller)
         return answer(export, input)
     }
 
@@ -996,7 +1018,7 @@ private class FakeWasmModule(
     ): ByteArray =
         when (export) {
             SourceAbi.Exports.SOURCE_META -> {
-                SourceCodec.encode(checkNotNull(meta) { "no metadata configured" })
+                SourceCodec.encode(meta ?: Wire.SourceMetaWire(id = "unconfigured", name = "Unconfigured", lang = "en"))
             }
 
             SourceAbi.Exports.CHAPTER_PAGES -> {

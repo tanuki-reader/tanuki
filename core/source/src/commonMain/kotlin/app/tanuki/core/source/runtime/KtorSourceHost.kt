@@ -5,6 +5,9 @@ import app.tanuki.core.domain.common.service.LogPriority
 import app.tanuki.core.source.abi.Wire
 import app.tanuki.core.source.abi.Wire.HttpRequestWire
 import app.tanuki.core.source.abi.Wire.HttpResponseWire
+import app.tanuki.core.source.net.GuestScope
+import app.tanuki.core.source.net.GuestScopeAttribute
+import app.tanuki.core.source.net.requireRemoteTarget
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesBinding
 import dev.zacsweers.metro.Inject
@@ -15,13 +18,17 @@ import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.HttpMethod
+import kotlinx.coroutines.currentCoroutineContext
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
  * [SourceHost] backed by the app's shared Ktor [HttpClient] — the single client the Cloudflare
- * interceptor is (will be) installed on, so every source request inherits its cf_clearance cookie.
- * One instance serves all sources; it holds no per-source state.
+ * interceptor and cookie jar are installed on. One instance serves all sources; which source is calling
+ * arrives as a [GuestSite] on the call's context (see [GuestHost]).
+ *
+ * Every request is tagged with that source's [GuestScope], so it carries stored cookies and the
+ * cf_clearance only for the source's own site, and is refused if it targets this device or its network.
  */
 @OptIn(ExperimentalEncodingApi::class)
 @Inject
@@ -33,7 +40,12 @@ class KtorSourceHost(
 ) : SourceHost {
 
     override suspend fun httpRequest(request: HttpRequestWire): HttpResponseWire {
+        val scope = GuestScope(currentCoroutineContext()[GuestSite]?.baseUrl)
         val response: HttpResponse = client.request(request.url) {
+            // Checked here too, not only per hop in the cookie plugin, so a refusal fails at once rather
+            // than after the client's retries.
+            requireRemoteTarget(url)
+            attributes.put(GuestScopeAttribute, scope)
             method = HttpMethod.parse(request.method)
             request.headers.forEach { (name, value) -> headers.append(name, value) }
             request.bodyBase64?.let { setBody(Base64.decode(it)) }

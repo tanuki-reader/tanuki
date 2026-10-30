@@ -12,7 +12,8 @@ import kotlinx.coroutines.sync.withLock
  * site root, which replies with a `Set-Cookie` that the *next* request must carry. Without a jar that
  * cookie is dropped the moment the response is decoded and the retry is challenged all over again.
  * Mihon's extensions get this from OkHttp's `CookieJar`; this is Tanuki's equivalent, and like that one
- * it is shared by every source rather than per-source.
+ * it is shared by every source rather than per-source, but a guest only reads and writes its own site's
+ * hosts ([app.tanuki.core.source.net.GuestScope]).
  *
  * **Not** where Cloudflare clearances live — those have their own store
  * ([app.tanuki.core.source.net.cloudflare.CloudflareCookieStore]) because they are solved rather than
