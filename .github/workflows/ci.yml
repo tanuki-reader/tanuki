@@ -1,0 +1,40 @@
+# Builds the Android app, runs every JVM host test, and compiles the iOS Kotlin. macOS because the
+# iOS Kotlin/Native targets and the wasmi cinterop only build there (free for this public repo).
+# Not covered: linking the iOS framework or building the Xcode app. That link needs Sentry Cocoa from
+# SPM in DerivedData (audit S6), and the iOS simulator tests need a working simulator runtime.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      # gradle/gradle-daemon-jvm.properties pins the daemon to Corretto 21; installing it here means
+      # Gradle finds it instead of downloading one.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: corretto
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # The wasmi cinterop builds libwasmi_cabi.a for the iOS simulator. The WASM fixture crates pin
+      # their own toolchain (native/tanuki-sources/rust-toolchain.toml), which rustup installs on use.
+      - name: Rust iOS target
+        run: rustup target add aarch64-apple-ios-sim
+
+      - name: Build and test
+        run: ./gradlew :androidApp:assembleDebug testAndroidHostTest compileKotlinIosSimulatorArm64 --continue

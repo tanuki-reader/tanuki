@@ -55,6 +55,8 @@ kotlin {
             implementation(libs.kotlinx.coroutines.test)
             implementation(libs.okio.fakefilesystem)
         }
+        // Host JVM can't load the Android AAR's native lib; MigrationsTest needs the desktop one.
+        getByName("androidHostTest").dependencies { implementation(libs.androidx.sqlite.bundled.jvm) }
     }
 }
 

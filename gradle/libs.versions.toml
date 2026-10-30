@@ -6,7 +6,7 @@
 tanuki = "1.0"
 agp = "9.1.1"
 android-compileSdk = "36"
-android-minSdk = "36"
+android-minSdk = "33"
 android-targetSdk = "36"
 androidx-activity = "1.13.0"
 androidx-appcompat = "1.7.1"
@@ -34,8 +34,8 @@ ksp = "2.3.10"
 # okio — file IO for the on-disk source-bundle store. 3.14+ ships the kotlin.time.Clock-based
 # FakeFileSystem needed for tests on kotlinx-datetime 0.7.x.
 okio = "3.18.0"
-# cryptography-kotlin — ed25519 verification of source-repo indexes. JDK provider on Android (minSdk 36
-# has Ed25519 in the platform), CryptoKit provider on iOS.
+# cryptography-kotlin — ed25519 verification of source-repo indexes. JDK provider on Android (minSdk 33,
+# Ed25519 in the platform from API 33), CryptoKit provider on iOS.
 cryptography = "0.6.0"
 # Chicory — pure-JVM WebAssembly interpreter (zero native deps); the Android-side WASM engine.
 chicory = "1.7.5"
@@ -115,6 +115,7 @@ kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serializa
 androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+androidx-sqlite-bundled-jvm = { module = "androidx.sqlite:sqlite-bundled-jvm", version.ref = "sqlite" }
 
 [plugins]
 androidApplication = { id = "com.android.application", version.ref = "agp" }
