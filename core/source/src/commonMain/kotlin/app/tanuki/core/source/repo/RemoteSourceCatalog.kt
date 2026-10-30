@@ -25,10 +25,13 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
 import io.ktor.client.HttpClient
 import io.ktor.client.plugins.onDownload
-import io.ktor.client.request.get
-import io.ktor.client.statement.HttpResponse
-import io.ktor.client.statement.readRawBytes
+import io.ktor.client.plugins.timeout
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,7 +115,9 @@ class RemoteSourceCatalog(
         var firstFailure: Throwable? = null
         for (repo in repos.getRepos()) {
             try {
-                repos.saveRepo(repo.copy(indexJson = fetchVerifiedIndex(repo.baseUrl, repo.publicKey), fetchedAt = now()))
+                val fresh = fetchVerifiedIndex(repo.baseUrl, repo.publicKey)
+                if (isRollback(repo, fresh)) throw SourceRepoException(SourceRepoError.Mismatch)
+                repos.saveRepo(repo.copy(indexJson = fresh, fetchedAt = now()))
                 problems.update { it - repo.baseUrl }
             } catch (error: CancellationException) {
                 throw error
@@ -141,7 +146,7 @@ class RemoteSourceCatalog(
 
         onProgress(InstallProgress.Downloading(null))
         val bytes =
-            fetch(repo.baseUrl + entry.wasmPath) { received, total ->
+            fetch(repo.baseUrl + entry.wasmPath, maxBytes = entry.size, timeoutMs = BUNDLE_TIMEOUT_MS) { received, total ->
                 onProgress(InstallProgress.Downloading(total?.takeIf { it > 0 }?.let { (received.toFloat() / it).coerceIn(0f, 1f) }))
             }
         onProgress(InstallProgress.Verifying)
@@ -150,6 +155,15 @@ class RemoteSourceCatalog(
         }
         bundleStore.writeBundle(sourceId, bytes)
         installations.setOrigin(sourceId, repo.baseUrl)
+    }
+
+    /**
+     * A validly signed but older index (any source's `version` below the stored one) is a replay: a
+     * hostile mirror could serve one to hide a fix. The versions are inside the signed bytes.
+     */
+    private fun isRollback(repo: StoredSourceRepo, fresh: String): Boolean {
+        val stored = index(repo)?.sources.orEmpty().associate { it.id to it.version }
+        return decode<IndexJson>(fresh.encodeToByteArray()).sources.any { (stored[it.id] ?: 0) > it.version }
     }
 
     /** A refused signature means one of two things, and the user must be told which: a new key, or tampering. */
@@ -221,21 +235,36 @@ class RemoteSourceCatalog(
             throw SourceRepoException(SourceRepoError.SignatureCheckUnavailable, error)
         }
 
+    /**
+     * Never buffers more than [maxBytes]: a declared `Content-Length` over it fails before reading, and
+     * the read itself stops one byte past it, so a hostile host can't make the app hold gigabytes.
+     */
     private suspend fun fetch(
         url: String,
+        maxBytes: Long = SMALL_FILE_MAX_BYTES,
+        timeoutMs: Long = SMALL_FILE_TIMEOUT_MS,
         onDownload: ((received: Long, total: Long?) -> Unit)? = null
     ): ByteArray {
         if (!connection.isOnline) throw SourceRepoException(SourceRepoError.Offline, OfflineException("Cannot fetch $url while offline"))
-        val response: HttpResponse =
-            try {
-                http.get(url) { if (onDownload != null) onDownload { received, total -> onDownload(received, total) } }
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                throw SourceRepoException(SourceRepoError.Unreachable, error)
-            }
-        if (!response.status.isSuccess()) throw SourceRepoException(SourceRepoError.Unreachable)
-        return response.readRawBytes()
+        try {
+            return http
+                .prepareGet(url) {
+                    timeout { requestTimeoutMillis = timeoutMs }
+                    if (onDownload != null) onDownload { received, total -> onDownload(received, total) }
+                }.execute { response ->
+                    if (!response.status.isSuccess()) throw SourceRepoException(SourceRepoError.Unreachable)
+                    if ((response.contentLength() ?: 0) > maxBytes) throw SourceRepoException(SourceRepoError.Mismatch)
+                    response.bodyAsChannel().readRemaining(maxBytes + 1).readByteArray().also {
+                        if (it.size > maxBytes) throw SourceRepoException(SourceRepoError.Mismatch)
+                    }
+                }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: SourceRepoException) {
+            throw error
+        } catch (error: Exception) {
+            throw SourceRepoException(SourceRepoError.Unreachable, error)
+        }
     }
 
     private inline fun <reified T> decode(bytes: ByteArray): T =
@@ -280,6 +309,15 @@ class RemoteSourceCatalog(
         const val INDEX_JSON = "index.json"
         const val INDEX_SIG = "index.json.sig"
         private const val ED25519_KEY_SIZE = 32
+
+        /** `repo.json`, the index and its signature are small text; anything bigger isn't one. */
+        private const val SMALL_FILE_MAX_BYTES = 8L * 1024 * 1024
+
+        /** Whole-call ceiling for those small files; a static host that hasn't answered by now won't. */
+        private const val SMALL_FILE_TIMEOUT_MS = 30_000L
+
+        /** Whole-call ceiling for a bundle: a few MB, so this is a slow-link allowance, not a normal wait. */
+        private const val BUNDLE_TIMEOUT_MS = 180_000L
         private const val TAG = "RemoteSourceCatalog"
 
         /** The first-party repo's signing key (`tanuki-reader/tanuki-sources`, base64 ed25519). */

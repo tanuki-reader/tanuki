@@ -17,7 +17,9 @@ import dev.whyoleg.cryptography.algorithms.EdDSA
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -161,6 +163,46 @@ class RemoteSourceCatalogTest {
     }
 
     @Test
+    fun `an older signed index is refused and the stored one kept`() = runTest {
+        val world = World()
+        world.publish(version = 10)
+        world.catalog.addRepo(world.catalog.previewRepo(BASE))
+        world.publish(version = 9) // validly signed, but a replay of an older release
+
+        val error = assertFailsWith<SourceRepoException> { world.catalog.refresh() }
+
+        assertEquals(SourceRepoError.Mismatch, error.error)
+        assertEquals(10, world.catalog.observeAvailable().first().single().version)
+        assertEquals(SourceRepoError.Mismatch, world.catalog.observeRepos().first().single().problem)
+    }
+
+    @Test
+    fun `a bundle larger than its declared size is refused before it is buffered`() = runTest {
+        val world = World()
+        world.publish()
+        world.catalog.addRepo(world.catalog.previewRepo(BASE))
+        world.declaredLength = 1L shl 30 // header alone says it is too big; the body is tiny
+
+        val error = assertFailsWith<SourceRepoException> { world.catalog.install("mangadex") }
+
+        assertEquals(SourceRepoError.Mismatch, error.error)
+        assertNull(world.store.bundles["mangadex"])
+    }
+
+    @Test
+    fun `a bundle that streams past its declared size is cut off`() = runTest {
+        val world = World()
+        world.publish()
+        world.catalog.addRepo(world.catalog.previewRepo(BASE))
+        world.files["${BASE}wasm/mangadex-v9.wasm"] = ByteArray(WASM.size + 1000)
+
+        val error = assertFailsWith<SourceRepoException> { world.catalog.install("mangadex") }
+
+        assertEquals(SourceRepoError.Mismatch, error.error)
+        assertNull(world.store.bundles["mangadex"])
+    }
+
+    @Test
     fun `install writes the bundle when it matches the signed index`() = runTest {
         val world = World()
         world.publish()
@@ -272,11 +314,15 @@ private class World(private val base: String = BASE) {
     val repos = FakeRepoRepository()
     val store = FakeBundleStore()
     val connection = FakeConnectionObserver()
+    var declaredLength: Long? = null
     var onFetch: (String) -> Unit = {}
     private val http =
         HttpClient(MockEngine { request ->
             onFetch(request.url.toString())
-            files[request.url.toString()]?.let { respond(it) } ?: respond(ByteArray(0), HttpStatusCode.NotFound)
+            files[request.url.toString()]?.let { body ->
+                val headers = declaredLength?.takeIf { request.url.encodedPath.endsWith(".wasm") }?.let { headersOf(HttpHeaders.ContentLength, it.toString()) }
+                respond(body, headers = headers ?: headersOf())
+            } ?: respond(ByteArray(0), HttpStatusCode.NotFound)
         })
     val installations = FakeInstallations()
     val catalog = RemoteSourceCatalog(repos, installations, store, http, connection, TestLogger)

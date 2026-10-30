@@ -13,8 +13,10 @@ import io.ktor.client.plugins.HttpRequestRetry
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.compression.ContentEncoding
 import io.ktor.client.plugins.compression.UnsupportedContentEncodingException
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import kotlinx.coroutines.CancellationException
+import kotlin.random.Random
 
 /**
  * The shared HTTP client — one per process, every source request (and the cover/page image loader) flows
@@ -185,12 +187,23 @@ private fun HttpClientConfig<*>.installSourceRetries() {
                 cause !is CancellationException &&
                 cause !is UnsupportedContentEncodingException
         }
-        exponentialDelay(
-            baseDelayMs = RETRY_BASE_DELAY_MS,
-            maxDelayMs = RETRY_MAX_DELAY_MS,
-            respectRetryAfterHeader = true,
-        )
+        // Ktor's own Retry-After handling is uncapped (a server could stall a call for hours), so it is done here.
+        delayMillis(respectRetryAfterHeader = false) { retry -> retryDelayMs(retry, response?.headers?.get(HttpHeaders.RetryAfter)) }
     }
+}
+
+/**
+ * Backoff before retry number [retry] (1-based): exponential from [RETRY_BASE_DELAY_MS] to
+ * [RETRY_MAX_DELAY_MS] plus jitter, raised to the server's `Retry-After` (seconds) but never past
+ * [RETRY_AFTER_CAP_MS]. A host that wants longer gets a failed call, not a parked one.
+ */
+internal fun retryDelayMs(
+    retry: Int,
+    retryAfter: String?
+): Long {
+    val backoff = minOf(RETRY_BASE_DELAY_MS shl (retry - 1).coerceIn(0, 20), RETRY_MAX_DELAY_MS) + Random.nextLong(RETRY_JITTER_MS)
+    val asked = retryAfter?.toLongOrNull()?.coerceIn(0, RETRY_AFTER_CAP_MS / 1000)?.times(1000) ?: 0
+    return maxOf(backoff, asked)
 }
 
 /** How long to wait for a connection to be established before giving up on the host. */
@@ -214,6 +227,12 @@ private const val RETRY_BASE_DELAY_MS = 1_000L
 
 /** Ceiling on the backoff, so the last attempt is still something a waiting screen can sit through. */
 private const val RETRY_MAX_DELAY_MS = 8_000L
+
+/** Random extra on each backoff so clients retrying together don't stay in step. */
+private const val RETRY_JITTER_MS = 1_000L
+
+/** The most of a server's `Retry-After` we honour: a screen can wait this out, a stalled queue can't. */
+private const val RETRY_AFTER_CAP_MS = 10_000L
 
 /** Whether a method may be sent again as-is. Conservative on purpose: only the two that read. */
 private fun HttpMethod.isReplayable(): Boolean = this == HttpMethod.Get || this == HttpMethod.Head
