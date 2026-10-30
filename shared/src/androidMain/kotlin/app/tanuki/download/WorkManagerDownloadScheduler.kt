@@ -8,6 +8,8 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import app.tanuki.core.domain.common.service.Logger
 import app.tanuki.core.domain.common.service.info
+import app.tanuki.core.domain.download.model.ChapterDownload
+import app.tanuki.core.domain.download.repository.DownloadRepository
 import app.tanuki.core.domain.download.service.DownloadScheduler
 import app.tanuki.core.domain.settings.repository.SettingsRepository
 import dev.zacsweers.metro.AppScope
@@ -52,6 +54,7 @@ class WorkManagerDownloadScheduler(
     private val context: Context,
     private val applicationScope: CoroutineScope,
     private val settingsRepository: SettingsRepository,
+    private val downloadRepository: DownloadRepository,
     private val logger: Logger,
 ) : DownloadScheduler {
     /** WorkManager keeps the job alive across app death, and the worker promotes itself to foreground. */
@@ -59,6 +62,11 @@ class WorkManagerDownloadScheduler(
 
     override fun ensureRunning() {
         applicationScope.launch {
+            // Nothing owed, no run: the worker promotes itself to a foreground service before it reads
+            // the queue, so an empty-queue run is a service start on every launch for nothing. Callers
+            // write their rows before calling this, so the check cannot miss what they just queued.
+            if (downloadRepository.observeQueue().first().none(ChapterDownload::isPending)) return@launch
+
             val wifiOnly = settingsRepository.observeDownloadOnWifiOnly().first()
             val request =
                 OneTimeWorkRequestBuilder<DownloadWorker>()

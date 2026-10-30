@@ -95,7 +95,10 @@ class AndroidDownloadNotifier(
      *   nothing to name.
      */
     suspend fun foregroundInfo(progress: DownloadProgress?): ForegroundInfo {
-        context.notificationManager()?.ensureProgressChannel()
+        // Not through `notificationManager()`: a foreground service needs its channel to exist even when
+        // notifications are off (permission not yet answered, or denied). Without it the system rejects
+        // the notification as "invalid channel" and kills the process asynchronously, past any catch.
+        context.getSystemService(NotificationManager::class.java)?.ensureProgressChannel()
         val notification = progress?.toNotification() ?: startingNotification()
         return ForegroundInfo(
             PROGRESS_NOTIFICATION_ID,

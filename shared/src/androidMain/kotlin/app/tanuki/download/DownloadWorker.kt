@@ -25,9 +25,10 @@ import app.tanuki.core.domain.download.usecase.RunDownloadQueue
  * requires is one the user wants anyway, since it is the only thing telling them the queue is moving.
  *
  * The promotion is allowed to fail. `setForeground` throws when the app is in a state Android will not
- * let start a foreground service from (background-start restrictions, a revoked notification
- * permission), and the right response is to download anyway under the ordinary background limits rather
- * than to abandon a queue the user asked for.
+ * let start a foreground service from (background-start restrictions), and the right response is to
+ * download anyway under the ordinary background limits rather than to abandon a queue the user asked
+ * for. A bad notification is *not* caught here: the system rejects it asynchronously by killing the
+ * process, which is why [AndroidDownloadNotifier.foregroundInfo] always creates its channel.
  */
 class DownloadWorker(
     appContext: Context,
