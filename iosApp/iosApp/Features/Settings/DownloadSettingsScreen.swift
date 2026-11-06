@@ -134,7 +134,7 @@ struct DownloadSettingsScreen: View {
                         .tkStyle(.headline)
                         .foregroundStyle(Color.tk.ink)
                         .listRowBackground(Color.tk.surfaceRaised)
-                    ForEach(state.listedSeries, id: \.self) { series in
+                    ForEach(state.listedSeries, id: \.mangaId) { series in
                         VStack(alignment: .leading, spacing: TK.Space.s0_5) {
                             Text(series.title).tkStyle(.body).foregroundStyle(Color.tk.ink).lineLimit(1)
                             Text(tr("settings_storage_series_chapters", Int(series.chapterCount),

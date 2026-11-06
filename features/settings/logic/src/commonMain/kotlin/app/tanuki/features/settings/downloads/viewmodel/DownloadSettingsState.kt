@@ -54,7 +54,7 @@ data class DownloadSettingsState(
     val listedSeries: List<StorageSeriesItem>
         get() =
             usage?.series.orEmpty().take(MAX_LISTED_SERIES).map {
-                StorageSeriesItem(it.manga.title.value, it.chapterCount, it.bytes)
+                StorageSeriesItem(it.manga.title.value, it.chapterCount, it.bytes, it.manga.id)
             }
 
     /** The picker is showing with nothing ticked, which downloads nothing: prompt for a pick. */
@@ -72,6 +72,8 @@ data class StorageSeriesItem(
     val title: String,
     val chapterCount: Int,
     val bytes: Long,
+    /** The row's identity in a list: titles aren't unique across sources. */
+    val mangaId: Uuid,
 )
 
 /** One row of the auto-download category picker. */

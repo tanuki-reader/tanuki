@@ -159,7 +159,10 @@ struct SourcesScreen: View {
                 }
             }
             .settingsList()
-            .refreshable { repos.vm.onRefresh() }
+            .refreshable {
+                repos.vm.onRefresh()
+                await repos.wait { $0.refreshing }
+            }
         }
     }
 

@@ -67,7 +67,13 @@ struct MangaScreen: View {
                 .frame(height: 380)
                 .ignoresSafeArea(edges: .top)
         }
-        .refreshable { model.vm.onRefresh() }
+        .refreshable {
+            model.vm.onRefresh()
+            await model.wait { state in
+                if case let .content(content) = onEnum(of: state) { return content.refresh.inProgress }
+                return false
+            }
+        }
         .navigationTitle(selecting ? tr("manga_selection_count", Int(content.selection.count), table: .manga) : "")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar(content) }
@@ -255,7 +261,10 @@ struct MangaScreen: View {
                     .transition(.opacity)
                 }
             }
-            .animation(reduceMotion ? TK.Motion.reduced : TK.Motion.enter, value: content.rows.map(\.id))
+            // Cheap stand-ins for the whole id list (compared on every render): a sort moves the ends, a
+            // filter or a sync changes the count.
+            .animation(reduceMotion ? TK.Motion.reduced : TK.Motion.enter, value: content.rows.count)
+            .animation(reduceMotion ? TK.Motion.reduced : TK.Motion.enter, value: [content.rows.first?.id, content.rows.last?.id])
         }
     }
 
@@ -388,7 +397,7 @@ struct MangaScreen: View {
                         .padding(TK.Space.s5)
                 } else {
                     FlowLayout {
-                        ForEach(content.categories, id: \.self) { chip in
+                        ForEach(content.categories, id: \.category.id) { chip in
                             FilterChip(title: chip.name, selected: chip.isMember) {
                                 model.vm.onToggleCategory(categoryId: chip.category.id)
                             }

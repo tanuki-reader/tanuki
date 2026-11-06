@@ -62,6 +62,18 @@ final class ScreenModel<VM: AnyObject, S> {
         }
     }
 
+    /// Returns once `busy(state)` is false, or the calling task is cancelled. For `.refreshable`, which keeps
+    /// the pull indicator up until its action returns: `model.vm.onRefresh(); await model.wait { $0.refreshing }`.
+    /// The first check comes a beat after the call, because `state` shows an action only once `uiState`
+    /// re-emits.
+    /// ponytail: polls every 250 ms, capped at 30 s; observation-driven if the lag ever shows.
+    func wait(while busy: (S) -> Bool) async {
+        for _ in 0..<120 {
+            try? await Task.sleep(for: .milliseconds(250))
+            if Task.isCancelled || !busy(state) { return }
+        }
+    }
+
     deinit {
         scope.close()
     }

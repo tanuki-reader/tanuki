@@ -59,7 +59,7 @@ struct HomeScreen: View {
             Section(tr("home_continue_reading", table: .home)) {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: TK.Space.s3) {
-                        ForEach(content.continueReading, id: \.self) { item in
+                        ForEach(content.continueReading, id: \.mangaId) { item in
                             Button { model.vm.onContinueReadingClick(item: item) } label: {
                                 MangaHeroCard(
                                     seed: "\(item.mangaId)",

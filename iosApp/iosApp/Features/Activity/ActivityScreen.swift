@@ -58,7 +58,7 @@ private struct HistorySections: View {
             ContentUnavailableView(tr("activity_history_empty", table: .activity), systemImage: "clock")
                 .listRowBackground(Color.clear)
         }
-        ForEach(days, id: \.self) { day in
+        ForEach(days, id: \.daysAgo) { day in
             Section(dayLabel(day)) {
                 ForEach(day.rows, id: \.key) { row in
                     Button { vm.onRowClick(row: row) } label: { HistoryRowView(row: row, day: day) }

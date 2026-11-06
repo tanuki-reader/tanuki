@@ -7,6 +7,9 @@ import SwiftUI
 struct SourceHomeScreen: View {
     @Binding var path: [Route]
     @State private var model: ScreenModel<SourceHomeViewModel, SourceHomeState>
+    /// The search field's text buffer; every change is forwarded to the ViewModel, which owns the query.
+    /// Starts empty, as the ViewModel's query does (both live as long as this screen); only the field sets it.
+    @State private var searchText = ""
 
     private let sourceId: String
 
@@ -26,7 +29,8 @@ struct SourceHomeScreen: View {
         .navigationTitle(loaded?.title ?? sourceId)
         .navigationSubtitle(subtitle)
         .navigationBarTitleDisplayMode(.large)
-        .searchable(text: search, prompt: tr("source_search_hint", loaded?.title ?? sourceId, table: .source))
+        .searchable(text: $searchText, prompt: tr("source_search_hint", loaded?.title ?? sourceId, table: .source))
+        .onChange(of: searchText) { _, query in model.vm.onSearchQueryChange(query: query) }
         .onSubmit(of: .search) { model.vm.onSearchSubmit() }
         .task { await model.observe() }
         .navEvents(model.vm.navEvents, path: $path)
@@ -47,7 +51,7 @@ struct SourceHomeScreen: View {
         case let .content(content):
             LazyVStack(alignment: .leading, spacing: TK.Space.s8) {
                 // A loaded rail with nothing in it has nothing to show.
-                ForEach(content.rails.filter { !($0.status == .loaded && $0.items.isEmpty) }, id: \.self) { rail in
+                ForEach(content.rails.filter { !($0.status == .loaded && $0.items.isEmpty) }, id: \.listing) { rail in
                     section(rail)
                 }
             }
@@ -170,9 +174,5 @@ struct SourceHomeScreen: View {
             )
         }
         .buttonStyle(.plain)
-    }
-
-    private var search: Binding<String> {
-        Binding(get: { loaded?.searchQuery ?? "" }, set: { model.vm.onSearchQueryChange(query: $0) })
     }
 }

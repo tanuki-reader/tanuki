@@ -7,13 +7,19 @@ import SwiftUI
 struct LibraryScreen: View {
     @Binding var path: [Route]
     @State private var model = ScreenModel({ $0.libraryViewModel() }, uiState: \.uiState)
+    /// The search field's text buffer; every change is forwarded to the ViewModel, which owns the query.
+    /// Starts empty, as the ViewModel's query does: both live exactly as long as this screen.
+    @State private var searchText = ""
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         content
             .background(Color.tk.canvas)
             .navigationTitle(tr("library_title", table: .library))
-            .searchable(text: search, prompt: tr("library_search_hint", table: .library))
+            .searchable(text: $searchText, prompt: tr("library_search_hint", table: .library))
+            .onChange(of: searchText) { _, query in model.vm.onSearchQueryChange(query: query) }
+            // The ViewModel clears the query on its own when the filter sheet opens; clear the field with it.
+            .onChange(of: searchQuery) { _, query in if query.isEmpty { searchText = "" } }
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { model.vm.onFilterClick() } label: {
@@ -125,14 +131,9 @@ struct LibraryScreen: View {
         return false
     }
 
-    private var search: Binding<String> {
-        Binding(
-            get: {
-                if case let .content(content) = onEnum(of: model.state) { return content.searchQuery }
-                return ""
-            },
-            set: { model.vm.onSearchQueryChange(query: $0) }
-        )
+    private var searchQuery: String {
+        if case let .content(content) = onEnum(of: model.state) { return content.searchQuery }
+        return ""
     }
 
     /// State-driven only: dismissing tells the ViewModel, which closes it.
