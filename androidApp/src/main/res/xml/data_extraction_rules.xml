@@ -1,8 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Backup and device-transfer rules for API 31+. Same exclusions as backup_rules.xml, and for the same
-  reason: downloaded chapters and source bundles are bulk, re-fetchable data, and letting them count
-  against the backup quota costs the user the library and reading history that actually matter.
+  Backup and device-transfer rules (the only rules file: minSdk 36 is past the API 31 cutover).
+
+  Downloaded chapters and installed source bundles are excluded. Both are large and both are
+  re-fetchable for free, but the reason is stronger than tidiness: Auto Backup has a hard per-app
+  quota (25 MB), and an app that exceeds it does not get a partial backup — it gets no backup at all,
+  silently. One downloaded series would therefore cost the user their library, categories, reading
+  progress and history, which is exactly the data worth backing up.
+
+  The WebView's storage (`app_webview`: cookies, so source logins and Cloudflare clearances) stays out of
+  the cloud backup: those are credentials, and a restored clearance is stale anyway.
 
   Device transfer excludes them too — a direct device-to-device copy has no quota, but shipping
   gigabytes of images over it to save a re-download is a bad trade for the user's setup time.
@@ -11,6 +18,7 @@
     <cloud-backup>
         <exclude domain="file" path="downloads" />
         <exclude domain="file" path="sources" />
+        <exclude domain="root" path="app_webview" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="downloads" />

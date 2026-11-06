@@ -1,5 +1,6 @@
 package app.tanuki.core.domain.metadata.usecase
 
+import app.tanuki.core.domain.common.runCatchingCancellable
 import app.tanuki.core.domain.metadata.CoverProvider
 import app.tanuki.core.domain.metadata.MetadataProvider
 import app.tanuki.core.domain.metadata.MetadataRepository
@@ -115,7 +116,7 @@ interface EditMangaMetadata {
         ): List<CoverOption> {
             val link = metadataRepository.getLink(mangaId)
             val fromMetadata = link?.anilistId?.let { metadataRepository.getMetadata(it, link.lang) }?.coverUrl
-            val volumes = link?.mangaDexId?.let { runCatching { coverProvider.volumeCovers(it) }.getOrNull() }.orEmpty()
+            val volumes = link?.mangaDexId?.let { runCatchingCancellable { coverProvider.volumeCovers(it) }.getOrNull() }.orEmpty()
             return buildList {
                 fromMetadata?.let { add(CoverOption(it, CoverOrigin.AniList, null)) }
                 addAll(volumes)

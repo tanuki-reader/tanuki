@@ -830,7 +830,7 @@ class WasmSourceLoaderTest {
         connection: ConnectionObserver = FakeConnectionObserver(),
         dispatchers: DispatcherProvider = testDispatchers(),
         sensitive: ObserveShowSensitiveContent = HideSensitive
-    ) = WasmSourceLoader(engine, NoOpSourceHost, store, repository, dispatchers, connection, sensitive)
+    ) = WasmSourceLoader(engine, NoOpSourceHost, store, repository, dispatchers, connection, sensitive, TestLogger)
 
     private fun metaWire(
         id: String,

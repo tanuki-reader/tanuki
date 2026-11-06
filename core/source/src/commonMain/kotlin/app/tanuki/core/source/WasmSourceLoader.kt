@@ -5,8 +5,10 @@ import app.tanuki.core.domain.common.model.Url
 import app.tanuki.core.domain.common.model.toUrlOrNull
 import app.tanuki.core.domain.common.service.ConnectionObserver
 import app.tanuki.core.domain.common.service.DispatcherProvider
+import app.tanuki.core.domain.common.service.Logger
 import app.tanuki.core.domain.common.service.OfflineException
 import app.tanuki.core.domain.common.service.uuidV7
+import app.tanuki.core.domain.common.service.warn
 import app.tanuki.core.domain.source.SourceBundleStore
 import app.tanuki.core.domain.source.SourceLoader
 import app.tanuki.core.domain.source.model.ChapterListing
@@ -103,6 +105,7 @@ class WasmSourceLoader(
     private val dispatchers: DispatcherProvider,
     private val connectionObserver: ConnectionObserver,
     private val observeShowSensitiveContent: ObserveShowSensitiveContent,
+    private val logger: Logger,
 ) : SourceLoader {
 
     private val modulesLock = Mutex()
@@ -174,7 +177,10 @@ class WasmSourceLoader(
                         ).toDomain()
                     } catch (e: CancellationException) {
                         throw e
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        // Left out of the list rather than failing it; without this line a corrupt or
+                        // outdated bundle just vanishes.
+                        logger.warn(TAG, "Source \"$id\" can't be listed", e)
                         null
                     }
                     meta?.also { next[id] = generation to it }
@@ -516,6 +522,8 @@ class WasmSourceLoader(
     }
 
     private companion object {
+        const val TAG = "WasmSourceLoader"
+
         /** Reused empty payload for no-argument exports (e.g. SOURCE_META). */
         val EMPTY = ByteArray(0)
 

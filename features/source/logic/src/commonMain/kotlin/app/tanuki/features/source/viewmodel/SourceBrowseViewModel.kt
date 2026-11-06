@@ -14,7 +14,7 @@ import app.tanuki.core.domain.source.usecase.BrowseSource
 import app.tanuki.core.domain.source.usecase.GetSourceMeta
 import app.tanuki.core.navigation.MangaDetail
 import app.tanuki.core.presentation.TanukiViewModel
-import app.tanuki.core.presentation.runCatchingCancellable
+import app.tanuki.core.domain.common.runCatchingCancellable
 import app.tanuki.features.source.viewmodel.SourceBrowseState.Browsing
 import app.tanuki.features.source.viewmodel.SourceBrowseState.Error
 import app.tanuki.features.source.viewmodel.SourceBrowseState.Loading

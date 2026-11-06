@@ -2,6 +2,7 @@ package app.tanuki.core.presentation
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.tanuki.core.domain.common.runCatchingCancellable
 import app.tanuki.core.domain.common.service.DispatcherProvider
 import app.tanuki.core.domain.common.service.Logger
 import app.tanuki.core.domain.common.service.OfflineException
@@ -20,7 +21,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * Base class for every screen's ViewModel. Compose-free (per CLAUDE.md → MVVM), so it lives in `:core` —
@@ -178,13 +178,3 @@ abstract class TanukiViewModel(
         const val STOP_TIMEOUT_MS = 5_000L
     }
 }
-
-/**
- * [runCatching] that lets a [CancellationException] through instead of turning it into a `Failure`.
- *
- * Plain `runCatching` catches everything, cancellation included — so a load cancelled by a tab switch or
- * a superseded search would fall into the `onFailure` branch and paint an error over state that has
- * already moved on. Re-throwing keeps cancellation doing what it's supposed to: unwind silently.
- */
-inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
-    runCatching(block).onFailure { if (it is CancellationException) throw it }

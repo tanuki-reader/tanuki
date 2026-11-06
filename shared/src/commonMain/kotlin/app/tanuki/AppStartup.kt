@@ -11,6 +11,9 @@ import app.tanuki.core.domain.update.usecase.UpdateLibrary
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metro.SingleIn
+import app.tanuki.core.domain.common.runCatchingCancellable
+import app.tanuki.core.domain.common.service.Logger
+import app.tanuki.core.domain.common.service.warn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.concurrent.atomics.AtomicBoolean
@@ -43,7 +46,8 @@ class AppStartup(
     private val pruneHistory: PruneHistory,
     private val keepLibraryUpdateScheduled: KeepLibraryUpdateScheduled,
     private val observeCrashReportingEnabled: ObserveCrashReportingEnabled,
-    private val crashReporter: CrashReporter
+    private val crashReporter: CrashReporter,
+    private val logger: Logger,
 ) {
     private val started = AtomicBoolean(false)
 
@@ -57,8 +61,11 @@ class AppStartup(
 
         // Re-fetch every source repo's signed index, so the catalog offers what the repos publish now.
         // A failure (offline, a repo down) is not worth surfacing at launch: each repo keeps its last
-        // verified index, and the repos screen refreshes on demand.
-        applicationScope.launch { runCatching { refreshSourceRepos() } }
+        // verified index, and the repos screen refreshes on demand. It is still logged.
+        applicationScope.launch {
+            runCatchingCancellable { refreshSourceRepos() }
+                .onFailure { logger.warn("AppStartup", "Launch refresh of source repos failed", it) }
+        }
 
         // Check the library for new chapters if the user's interval says one is due.
         //

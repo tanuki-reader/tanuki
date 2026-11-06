@@ -25,7 +25,7 @@ import app.tanuki.core.domain.settings.usecase.ObserveReaderBackground
 import app.tanuki.core.domain.settings.usecase.SetReaderBackground
 import app.tanuki.core.navigation.Reader
 import app.tanuki.core.presentation.TanukiViewModel
-import app.tanuki.core.presentation.runCatchingCancellable
+import app.tanuki.core.domain.common.runCatchingCancellable
 import app.tanuki.features.reader.viewmodel.ReaderItem.PageItem
 import app.tanuki.features.reader.viewmodel.ReaderState.Content
 import app.tanuki.features.reader.viewmodel.ReaderState.Error

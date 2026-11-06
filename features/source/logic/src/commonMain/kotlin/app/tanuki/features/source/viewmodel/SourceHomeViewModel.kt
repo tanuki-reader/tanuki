@@ -15,7 +15,7 @@ import app.tanuki.core.domain.source.usecase.ObserveLibraryKeys
 import app.tanuki.core.navigation.MangaDetail
 import app.tanuki.core.navigation.SourceCatalogGrid
 import app.tanuki.core.presentation.StateViewModel
-import app.tanuki.core.presentation.runCatchingCancellable
+import app.tanuki.core.domain.common.runCatchingCancellable
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.Assisted
 import dev.zacsweers.metro.AssistedFactory

@@ -16,7 +16,7 @@ import app.tanuki.core.domain.source.usecase.ObserveSourceCatalog
 import app.tanuki.core.domain.source.usecase.ObserveSourceRepos
 import app.tanuki.core.domain.source.usecase.UninstallSource
 import app.tanuki.core.presentation.StateViewModel
-import app.tanuki.core.presentation.runCatchingCancellable
+import app.tanuki.core.domain.common.runCatchingCancellable
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject

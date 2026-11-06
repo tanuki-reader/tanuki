@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
+import app.tanuki.core.domain.common.runCatchingCancellable
 import app.tanuki.core.domain.common.service.Logger
 import app.tanuki.core.domain.common.service.warn
 import app.tanuki.core.domain.download.usecase.RunDownloadQueue
+import kotlinx.coroutines.CancellationException
 
 /**
  * The Android download run: works the queue in a `dataSync` foreground service so it survives the user
@@ -38,7 +40,7 @@ class DownloadWorker(
     private val logger: Logger,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
-        runCatching { setForeground(getForegroundInfo()) }
+        runCatchingCancellable { setForeground(getForegroundInfo()) }
             .onFailure { logger.warn(TAG, "Could not promote the download run to the foreground", it) }
 
         return try {
@@ -47,6 +49,9 @@ class DownloadWorker(
             // shown on the queue screen, and retried by the user. Asking WorkManager to retry the whole
             // queue because one chapter's source was down would re-walk everything that just worked.
             Result.success()
+        } catch (cancellation: CancellationException) {
+            // WorkManager stopped the run (the queue was cleared, constraints lapsed): not a failure.
+            throw cancellation
         } catch (error: Exception) {
             // The engine isolates failures per chapter, so reaching here is structural — no database,
             // no graph. Worth one backed-off retry rather than losing the queue until something else

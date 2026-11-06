@@ -7,6 +7,7 @@ import app.tanuki.core.domain.common.service.Logger
 import app.tanuki.core.domain.common.service.warn
 import app.tanuki.core.domain.source.usecase.CheckSourceUpdates
 import app.tanuki.core.domain.update.usecase.UpdateLibrary
+import kotlinx.coroutines.CancellationException
 
 /**
  * The Android background run: wakes up on WorkManager's schedule, checks the source repos for updates and
@@ -33,6 +34,9 @@ class LibraryUpdateWorker(
             // be retried on the next period. Asking WorkManager to retry the whole library because one
             // source was down would re-fetch everything that just succeeded.
             Result.success()
+        } catch (cancellation: CancellationException) {
+            // WorkManager stopped the run (constraints lapsed, the work was replaced): not a failure.
+            throw cancellation
         } catch (error: Exception) {
             // UpdateLibrary contains its own failures, so reaching here means something structural
             // (no database, no graph). Worth one backed-off retry rather than waiting a full period.
