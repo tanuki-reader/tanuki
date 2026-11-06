@@ -36,6 +36,7 @@ import app.tanuki.assets.designSystem.component.MangaHeroCard
 import app.tanuki.assets.designSystem.component.TanukiDetailTopBar
 import app.tanuki.assets.designSystem.component.TanukiEmptyState
 import app.tanuki.assets.designSystem.component.TanukiLoadingIndicator
+import app.tanuki.assets.designSystem.component.dismissKeyboardOnTouch
 import app.tanuki.core.domain.source.model.SourceListing
 import app.tanuki.core.navigation.Destination
 import app.tanuki.core.navigation.NavEvent
@@ -89,6 +90,8 @@ fun SourceHomeRoute(
     }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // The live query, not Content.searchQuery: that one lags the typing by a pipeline trip.
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     var searchActive by rememberSaveable { mutableStateOf(false) }
     val content = state as? SourceHomeState.Content
     val title = content?.title ?: sourceId
@@ -98,7 +101,7 @@ fun SourceHomeRoute(
             title = title,
             onBack = onBack,
             searchActive = searchActive && content != null,
-            searchQuery = content?.searchQuery.orEmpty(),
+            searchQuery = searchQuery,
             onSearchOpen = if (content != null) ({ searchActive = true }) else null,
             onSearchClose = {
                 searchActive = false
@@ -138,6 +141,7 @@ private fun SourceHome(
 ) {
     val spacing = TanukiTheme.spacing
     LazyColumn(
+        modifier = Modifier.dismissKeyboardOnTouch(),
         contentPadding = PaddingValues(bottom = spacing.xl),
         verticalArrangement = Arrangement.spacedBy(spacing.xl)
     ) {

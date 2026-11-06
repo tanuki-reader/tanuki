@@ -21,6 +21,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -130,10 +132,15 @@ fun TanukiNavHost(modifier: Modifier = Modifier) {
     val snackbarHostState = remember { SnackbarHostState() }
 
     val screen: @Composable (Destination) -> Unit = { destination ->
+        // `dropUnlessResumed`, for a callback with an argument: a screen acts only while its entry is
+        // resumed. A second back tap during the pop transition would otherwise pop the screen underneath
+        // (or the start destination, blanking the host), and a double tap on a cover would push it twice.
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        val resumed = { lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
         DestinationContent(
             destination = destination,
-            onNavigate = { navController.navigate(it) },
-            onBack = { navController.popBackStack() },
+            onNavigate = { if (resumed()) navController.navigate(it) },
+            onBack = { if (resumed() && navController.previousBackStackEntry != null) navController.popBackStack() },
             snackbarHostState = snackbarHostState
         )
     }

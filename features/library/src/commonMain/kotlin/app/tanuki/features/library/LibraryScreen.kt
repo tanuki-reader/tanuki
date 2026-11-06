@@ -25,6 +25,7 @@ import app.tanuki.assets.designSystem.component.TanukiLoadingIndicator
 import app.tanuki.assets.designSystem.component.TanukiMenu
 import app.tanuki.assets.designSystem.component.TanukiMenuItem
 import app.tanuki.assets.designSystem.component.TanukiTopBar
+import app.tanuki.assets.designSystem.component.dismissKeyboardOnTouch
 import app.tanuki.core.navigation.Destination
 import app.tanuki.core.navigation.NavEvent
 import app.tanuki.features.library.composable.LibraryView
@@ -85,6 +86,8 @@ private fun LibraryScreen(
     viewModel: LibraryViewModel
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // The live query, not Content.searchQuery: that one lags the typing by a pipeline trip.
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     var searchActive by rememberSaveable { mutableStateOf(false) }
     val content = state as? Content
 
@@ -98,7 +101,7 @@ private fun LibraryScreen(
         TanukiTopBar(
             title = stringResource(Res.string.library_title),
             searchActive = searchActive,
-            searchQuery = content?.searchQuery.orEmpty(),
+            searchQuery = searchQuery,
             onSearchOpen = { searchActive = true },
             onSearchClose = {
                 searchActive = false
@@ -159,7 +162,7 @@ private fun LibraryScreen(
                             stringResource(Res.string.library_filter_empty)
                         },
                     onMangaClick = viewModel::onMangaClick,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).dismissKeyboardOnTouch()
                 )
                 if (state.sheetOpen) {
                     LibraryBottomSheet(

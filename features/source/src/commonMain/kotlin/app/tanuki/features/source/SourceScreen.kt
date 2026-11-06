@@ -23,6 +23,7 @@ import app.tanuki.assets.designSystem.TanukiTheme
 import app.tanuki.assets.designSystem.component.TanukiDetailTopBar
 import app.tanuki.assets.designSystem.component.TanukiEmptyState
 import app.tanuki.assets.designSystem.component.TanukiLoadingIndicator
+import app.tanuki.assets.designSystem.component.dismissKeyboardOnTouch
 import app.tanuki.core.domain.source.model.SourceListing
 import app.tanuki.core.navigation.Destination
 import app.tanuki.core.navigation.NavEvent
@@ -132,7 +133,7 @@ private fun SourceScreen(
 
         // One fixed content slot under the chrome. Every state renders *inside* it, so switching tabs
         // swaps only what's in this box — the bar and tabs above never move or re-measure.
-        Box(Modifier.weight(1f)) {
+        Box(Modifier.weight(1f).dismissKeyboardOnTouch()) {
             when (val current = state) {
                 Loading -> {
                     Box(Modifier.fillMaxSize(), Alignment.Center) { TanukiLoadingIndicator() }

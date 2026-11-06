@@ -25,6 +25,7 @@ import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactory
 import dev.zacsweers.metrox.viewmodel.ManualViewModelAssistedFactoryKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
@@ -57,7 +58,9 @@ class SourceHomeViewModel(
     /** Each rail's first page by listing (`null` key = the default catalog); absent = still loading. */
     private val pages = MutableStateFlow<Map<SourceListing?, List<MangaListing>?>>(emptyMap())
 
-    private val searchQuery = MutableStateFlow("")
+    /** The live search text, for the field to bind to: [SourceHomeState.Content.searchQuery] lags it. */
+    val searchQuery: StateFlow<String>
+        field = MutableStateFlow("")
 
     init {
         viewModelScope.launch { load() }

@@ -30,6 +30,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -77,7 +78,9 @@ class GlobalSearchViewModel(
         val sources: List<SourceMeta>
     )
 
-    private val query = MutableStateFlow(initialQuery.orEmpty())
+    /** The live query, for the search field to bind to: [GlobalSearchState.query] lags it a pipeline trip. */
+    val query: StateFlow<String>
+        field = MutableStateFlow(initialQuery.orEmpty())
     private val searched = MutableStateFlow<Search?>(null)
 
     /** Each source's answer for [searched]; a source missing from it is still loading. */

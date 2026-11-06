@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -128,9 +127,10 @@ fun TanukiDetailTopBar(
         if (searchActive) {
             // Leading arrow exits search (not the screen), mirroring TanukiTopBar's library pattern.
             TanukiIconButton(onClick = onSearchClose, label = stringResource(Res.string.ds_back)) { tint -> BackIcon(tint = tint) }
+            SearchBackHandler(enabled = onSearchOpen != null, onSearchClose = onSearchClose)
             val focusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
-            LaunchedEffect(Unit) { focusRequester.requestFocus() }
+            AutoFocusOnce(focusRequester, searchQuery)
             BasicTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,

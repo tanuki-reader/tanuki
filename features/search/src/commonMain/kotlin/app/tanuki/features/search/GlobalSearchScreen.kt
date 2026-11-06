@@ -30,6 +30,7 @@ import app.tanuki.assets.designSystem.component.TanukiDetailTopBar
 import app.tanuki.assets.designSystem.component.TanukiEmptyState
 import app.tanuki.assets.designSystem.component.TanukiLoadingIndicator
 import app.tanuki.assets.designSystem.component.TanukiTopBar
+import app.tanuki.assets.designSystem.component.dismissKeyboardOnTouch
 import app.tanuki.core.navigation.Destination
 import app.tanuki.core.navigation.NavEvent
 import app.tanuki.features.search.resources.Res
@@ -72,6 +73,8 @@ fun GlobalSearchRoute(
     }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // The live query, not state.query: that one lags the typing by a pipeline trip.
+    val query by viewModel.query.collectAsStateWithLifecycle()
     val title = stringResource(Res.string.search_title)
     val hint = stringResource(Res.string.search_hint)
 
@@ -81,7 +84,7 @@ fun GlobalSearchRoute(
                 title = title,
                 onBack = onBack,
                 searchActive = true,
-                searchQuery = state.query,
+                searchQuery = query,
                 onSearchClose = onBack,
                 onSearchQueryChange = viewModel::onQueryChange,
                 searchPlaceholder = hint,
@@ -91,7 +94,7 @@ fun GlobalSearchRoute(
             TanukiTopBar(
                 title = title,
                 searchActive = true,
-                searchQuery = state.query,
+                searchQuery = query,
                 onSearchClose = { viewModel.onQueryChange("") },
                 onSearchQueryChange = viewModel::onQueryChange,
                 searchPlaceholder = hint,
@@ -115,6 +118,7 @@ private fun Results(
 ) {
     val spacing = TanukiTheme.spacing
     LazyColumn(
+        modifier = Modifier.dismissKeyboardOnTouch(),
         contentPadding = PaddingValues(top = spacing.md, bottom = spacing.xl),
         verticalArrangement = Arrangement.spacedBy(spacing.xl)
     ) {

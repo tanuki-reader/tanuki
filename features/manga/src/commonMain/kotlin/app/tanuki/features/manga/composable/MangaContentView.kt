@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -114,9 +115,11 @@ fun MangaContentView(
     // The hero collapses until only the top-bar strip (status bar + app bar) remains, so the tabs come to
     // rest exactly under the bar. heroFullPx is the hero's measured height; heroOffset is the live collapse
     // (0 = expanded, -maxCollapse = collapsed), consumed from the pane scroll by the connection below.
+    // heroOffset is saved like the list's scroll, so coming back from the reader doesn't re-expand the hero
+    // over a chapter list restored mid-scroll.
     val barHeightPx = WindowInsets.statusBars.getTop(density) + with(density) { DetailBarHeight.roundToPx() }
     var heroFullPx by remember { mutableIntStateOf(0) }
-    var heroOffset by remember { mutableFloatStateOf(0f) }
+    var heroOffset by rememberSaveable { mutableFloatStateOf(0f) }
 
     val nestedScroll =
         remember(barHeightPx) {

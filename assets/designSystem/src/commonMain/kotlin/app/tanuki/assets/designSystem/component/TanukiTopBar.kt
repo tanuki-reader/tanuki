@@ -1,6 +1,8 @@
 package app.tanuki.assets.designSystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -18,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -25,6 +28,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.isSpecified
@@ -32,6 +38,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import app.tanuki.assets.designSystem.TanukiSpacing
 import app.tanuki.assets.designSystem.TanukiTheme
 import app.tanuki.assets.designSystem.resources.Res
@@ -54,7 +63,8 @@ private val AppBarHeight = TanukiSpacing.appBarHeight
  * Search is **not** a separate persistent field: [searchActive] toggles the bar in place between its two
  * faces — a title with a trailing search glyph (and an optional filter glyph), and an inline search field
  * with a leading back arrow and a trailing clear button (Mihon's pattern, matching the design system's
- * library screen). Entering search focuses the field automatically.
+ * library screen). Opening an empty search focuses the field once; system back closes a search
+ * [onSearchOpen] opened, like the back arrow.
  *
  * [title] is content and [searchPlaceholder] is UI copy, so both are passed as **already-resolved**
  * strings (`stringResource(...)`) — the component never inlines display literals. [onSearchOpen] fires
@@ -107,9 +117,10 @@ fun TanukiTopBar(
     ) {
         if (searchActive) {
             TanukiIconButton(onClick = onSearchClose, label = stringResource(Res.string.ds_back)) { tint -> BackIcon(tint = tint) }
+            SearchBackHandler(enabled = onSearchOpen != null, onSearchClose = onSearchClose)
             val focusRequester = remember { FocusRequester() }
             val keyboardController = LocalSoftwareKeyboardController.current
-            LaunchedEffect(Unit) { focusRequester.requestFocus() }
+            AutoFocusOnce(focusRequester, searchQuery)
             BasicTextField(
                 value = searchQuery,
                 onValueChange = onSearchQueryChange,
@@ -182,6 +193,54 @@ fun TanukiTopBar(
                 }
                 actions()
             }
+        }
+    }
+}
+
+/**
+ * System back leaves a search the user toggled on, as the bar's arrow does, instead of leaving the screen.
+ * Off for an always-on search ([enabled] false: no search glyph opened it), which has nothing to close to.
+ */
+@Composable
+internal fun SearchBackHandler(
+    enabled: Boolean,
+    onSearchClose: () -> Unit
+) {
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = enabled,
+        onBackCompleted = onSearchClose
+    )
+}
+
+/**
+ * Focuses the search field (raising the keyboard) when search opens empty — once. The flag is saved, so
+ * coming back to the screen from a result or another tab doesn't pop the keyboard over the results again.
+ */
+@Composable
+internal fun AutoFocusOnce(
+    focusRequester: FocusRequester,
+    query: String
+) {
+    var done by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!done && query.isEmpty()) focusRequester.requestFocus()
+        done = true
+    }
+}
+
+/**
+ * Dismisses the search keyboard (clears focus) as soon as a touch lands on this content — the start of a
+ * scroll, or a tap on a result — so it never sits over what the user reaches for. Goes on a search
+ * screen's results, never on the bar holding the field.
+ */
+@Composable
+fun Modifier.dismissKeyboardOnTouch(): Modifier {
+    val focusManager = LocalFocusManager.current
+    return pointerInput(focusManager) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            focusManager.clearFocus()
         }
     }
 }

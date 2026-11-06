@@ -31,6 +31,7 @@ import dev.zacsweers.metro.binding
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -58,8 +59,13 @@ class LibraryViewModel(
     dispatcher: DispatcherProvider,
     logger: Logger
 ) : StateViewModel<LibraryState>(dispatcher, logger, Loading) {
-    /** The live search query. A [MutableStateFlow], so rapid keystrokes conflate to the latest. */
-    private val searchQuery = MutableStateFlow("")
+    /**
+     * The live search query. A [MutableStateFlow], so rapid keystrokes conflate to the latest. The search
+     * field binds to this, not to [LibraryState.Content.searchQuery], which lags it by a trip through the
+     * pipeline: a field fed that drops keystrokes typed in between.
+     */
+    val searchQuery: StateFlow<String>
+        field = MutableStateFlow("")
 
     /** Whether the filter & sort sheet is over the grid. */
     private val sheetOpen = MutableStateFlow(false)

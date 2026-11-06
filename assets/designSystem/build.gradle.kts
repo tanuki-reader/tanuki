@@ -37,6 +37,8 @@ kotlin {
             implementation(libs.compose.material3)
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.components.resources)
+            // The search bars' system back, which leaves search before it leaves the screen.
+            implementation(libs.androidx.navigationevent.compose)
             // Cover art loading for MangaCoverTile. The MangaCover primitive stays loader-agnostic
             // (image slot); the tile is the app-level convenience that fills it via Coil's singleton
             // ImageLoader (configured in App.kt). Kept an implementation dep so consumers don't inherit it.

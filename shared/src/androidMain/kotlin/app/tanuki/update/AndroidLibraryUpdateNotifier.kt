@@ -130,17 +130,18 @@ class AndroidLibraryUpdateNotifier(
     }
 
     /**
-     * Opens the app where the launcher would.
+     * Brings the app back where the user left it. `SINGLE_TOP` makes `CLEAR_TOP` hand the intent to the
+     * running Activity instead of finishing and recreating it, which would reset navigation to Home.
      *
      * Not a deep link to the updated series: destinations live in `:core:navigation` and the host that
-     * renders them is a single Activity this module cannot name, so a tap lands on Home — where the
+     * renders them is a single Activity this module cannot name. A cold start lands on Home, where the
      * "New Chapters" list is anyway. Carrying a destination through the intent is the natural next step.
      */
     private fun launchIntent(): PendingIntent? {
         val intent =
             context.packageManager
                 .getLaunchIntentForPackage(context.packageName)
-                ?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP }
+                ?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP }
                 ?: return null
         return PendingIntent.getActivity(
             context,

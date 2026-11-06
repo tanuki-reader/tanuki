@@ -206,7 +206,7 @@ class AndroidDownloadNotifier(
     }
 
     /**
-     * Opens the app where the launcher would.
+     * Brings the app back where the user left it (`SINGLE_TOP`: see `AndroidLibraryUpdateNotifier`).
      *
      * Not a deep link to the queue screen: destinations live in `:core:navigation` and the host that
      * renders them is a single Activity this module cannot name — the same limitation
@@ -216,7 +216,7 @@ class AndroidDownloadNotifier(
         val intent =
             context.packageManager
                 .getLaunchIntentForPackage(context.packageName)
-                ?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP }
+                ?.apply { flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP }
                 ?: return null
         return PendingIntent.getActivity(
             context,
