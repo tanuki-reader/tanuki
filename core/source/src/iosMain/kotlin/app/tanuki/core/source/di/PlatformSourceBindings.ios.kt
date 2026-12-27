@@ -2,6 +2,8 @@ package app.tanuki.core.source.di
 
 import app.tanuki.core.domain.common.service.DispatcherProvider
 import app.tanuki.core.domain.source.SourceBundleStore
+import app.tanuki.core.source.runtime.PageScriptRunner
+import app.tanuki.core.source.runtime.WKWebViewPageScriptRunner
 import app.tanuki.core.source.store.FileSystemSourceBundleStore
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
@@ -44,4 +46,9 @@ object PlatformSourceBindings {
         )
         return requireNotNull(url?.path) { "Could not resolve iOS Application Support directory" }
     }
+
+    /** The `browser` import's page runner: a `WKWebView` never put in a window. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun providePageScriptRunner(): PageScriptRunner = WKWebViewPageScriptRunner()
 }

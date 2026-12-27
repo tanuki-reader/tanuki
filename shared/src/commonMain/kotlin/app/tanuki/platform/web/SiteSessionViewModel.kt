@@ -67,8 +67,8 @@ sealed interface SiteSessionState {
  * A Cloudflare challenge is **not** shown straight away. The UI mounts the browser the moment the session
  * arrives, but underneath the app, so the user goes on reading while it solves. It is revealed only when the
  * challenge is still up after its [silentBudget] (it has escalated to something only a person can finish),
- * or after [SILENT_SESSION_CEILING] whatever the page says. A login is revealed at once: there is nothing to
- * solve on the user's behalf.
+ * or after [SILENT_SESSION_CEILING] whatever the page says. A login, or a site's own check
+ * ([SiteSessionReason.VERIFICATION]), is revealed at once: there is nothing to solve on the user's behalf.
  *
  * Extends [TanukiViewModel] directly, not `StateViewModel`: the state isn't derived from a flow but stepped
  * by timers and browser reports, and it runs between [attach] and [detach], which the UI calls while the
@@ -186,7 +186,8 @@ class SiteSessionViewModel(
 
     private fun publish(live: Live) {
         val request = live.request
-        val isChallenge = request.reason == SiteSessionReason.CLOUDFLARE_CHALLENGE
+        // A site's own check reads as a challenge to the user, but it is the page itself, so never covered.
+        val isChallenge = request.reason != SiteSessionReason.LOGIN
         uiState.value =
             SiteSessionState.Active(
                 sessionId = live.id,
@@ -195,7 +196,7 @@ class SiteSessionViewModel(
                 isChallenge = isChallenge,
                 clearCookie = (request.completion as? SiteSessionCompletion.WhenCookieSet)?.cookieName,
                 revealed = live.revealed,
-                covered = isChallenge && !live.snapshot.onChallengePage,
+                covered = request.reason == SiteSessionReason.CLOUDFLARE_CHALLENGE && !live.snapshot.onChallengePage,
                 needsConfirm = request.completion == SiteSessionCompletion.WhenUserConfirms,
             )
     }

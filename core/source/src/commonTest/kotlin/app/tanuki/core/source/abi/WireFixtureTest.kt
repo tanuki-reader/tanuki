@@ -2,6 +2,7 @@ package app.tanuki.core.source.abi
 
 import app.tanuki.core.source.fixture.WIRE_FIXTURES
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,6 +36,8 @@ class WireFixtureTest {
             "manga_details_request" to Wire.MangaDetailsRequest.serializer(),
             "chapter_list_request" to Wire.ChapterListRequest.serializer(),
             "chapter_pages_request" to Wire.ChapterPagesRequest.serializer(),
+            "browser_request" to Wire.BrowserRequestWire.serializer(),
+            "browser_response" to Wire.Envelope.serializer(String.serializer()),
         )
 
     private val fixtures = WIRE_FIXTURES.filterKeys { it.startsWith("v${SourceAbi.VERSION}/") }

@@ -31,8 +31,8 @@ extern "C" {
 /// The single host-import callback the shim invokes when a guest calls a `tanuki.*` import.
 ///
 /// - `env`: opaque pointer the embedder passed to [`tanuki_module_new`] (a Kotlin `SourceHost`).
-/// - `kind`: `0` = http_request, `1` = log.
-/// - `arg`: per-kind scalar — the log level for `log`; unused (`0`) for `http_request`.
+/// - `kind`: `0` = http_request, `1` = log, `2` = browser (ABI 5).
+/// - `arg`: per-kind scalar — the log level for `log`; unused (`0`) for `http_request` and `browser`.
 /// - `in_ptr`/`in_len`: the input bytes (the request JSON for http; the UTF-8 message for log).
 /// - `out_ptr`/`out_len`: for http, the callee sets these to a `malloc`'d response buffer the shim
 ///   reads then `free`s; for log they are left untouched.
@@ -284,39 +284,48 @@ fn bind_host_imports(linker: &mut Linker<HostState>) -> Result<(), ()> {
         .map_err(|_| ())?;
 
     linker
-        .func_wrap(
-            "tanuki",
-            "http_request",
-            |mut caller: Caller<HostState>, req_ptr: i32, req_len: i32| -> Result<i64, wasmi::Error> {
-                let Some(memory) = caller.get_export("memory").and_then(Extern::into_memory) else {
-                    return Ok(0);
-                };
-                let mut req = vec![0u8; req_len.max(0) as usize];
-                if memory.read(&caller, req_ptr as usize, &mut req).is_err() {
-                    return Ok(0);
-                }
-                let (host_call, env) = {
-                    let state = caller.data();
-                    (state.host_call, state.env)
-                };
-                let mut out_ptr: *mut u8 = std::ptr::null_mut();
-                let mut out_len: i32 = 0;
-                let rc = host_call(env, 0, 0, req.as_ptr(), req.len() as i32, &mut out_ptr, &mut out_len);
-                // Cancelled: trap, so the guest stops here instead of running on with an empty reply.
-                if rc == HOST_CALL_CANCELLED {
-                    return Err(wasmi::Error::new("host call cancelled"));
-                }
-                if rc != 0 || out_ptr.is_null() || out_len < 0 {
-                    return Ok(0);
-                }
-                let resp = unsafe { std::slice::from_raw_parts(out_ptr, out_len as usize) }.to_vec();
-                unsafe { free(out_ptr as *mut c_void) };
-                Ok(write_to_guest(&mut caller, &resp).unwrap_or(0))
-            },
-        )
+        .func_wrap("tanuki", "http_request", |caller: Caller<HostState>, ptr: i32, len: i32| {
+            bytes_import(caller, 0, ptr, len)
+        })
+        .map_err(|_| ())?;
+
+    // Bound for every module, like the rest: one that doesn't import it never sees it.
+    linker
+        .func_wrap("tanuki", "browser", |caller: Caller<HostState>, ptr: i32, len: i32| {
+            bytes_import(caller, 2, ptr, len)
+        })
         .map_err(|_| ())?;
 
     Ok(())
+}
+
+/// A `(ptr,len) -> (ptr,len)` import: hands the guest's request bytes to the host as `kind` and writes the
+/// host's reply back into the guest. An empty reply (`0`) on any failure, which the guest reports as an
+/// error; a trap when the embedder's caller was cancelled, so the guest stops here instead of running on.
+fn bytes_import(mut caller: Caller<HostState>, kind: i32, req_ptr: i32, req_len: i32) -> Result<i64, wasmi::Error> {
+    let Some(memory) = caller.get_export("memory").and_then(Extern::into_memory) else {
+        return Ok(0);
+    };
+    let mut req = vec![0u8; req_len.max(0) as usize];
+    if memory.read(&caller, req_ptr as usize, &mut req).is_err() {
+        return Ok(0);
+    }
+    let (host_call, env) = {
+        let state = caller.data();
+        (state.host_call, state.env)
+    };
+    let mut out_ptr: *mut u8 = std::ptr::null_mut();
+    let mut out_len: i32 = 0;
+    let rc = host_call(env, kind, 0, req.as_ptr(), req.len() as i32, &mut out_ptr, &mut out_len);
+    if rc == HOST_CALL_CANCELLED {
+        return Err(wasmi::Error::new("host call cancelled"));
+    }
+    if rc != 0 || out_ptr.is_null() || out_len < 0 {
+        return Ok(0);
+    }
+    let resp = unsafe { std::slice::from_raw_parts(out_ptr, out_len as usize) }.to_vec();
+    unsafe { free(out_ptr as *mut c_void) };
+    Ok(write_to_guest(&mut caller, &resp).unwrap_or(0))
 }
 
 /// Writes `bytes` into the guest via its `tanuki_alloc` export and returns the packed `(ptr,len)` i64.

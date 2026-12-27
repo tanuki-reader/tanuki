@@ -37,10 +37,11 @@ class HelloSourceEngineTest {
 
         // The handshake runs before any payload marshalling is trusted — if this passes, the module
         // instantiated and a bare i32 export round-tripped.
+        // It imports nothing past ABI 4, so it reports 4: the oldest revision with every import it uses.
         assertEquals(
-            SourceAbi.VERSION,
+            4,
             module.callReturningI32(SourceAbi.Exports.ABI_VERSION),
-            "hello.wasm should report the ABI version the host speaks"
+            "hello.wasm should report the oldest ABI with the imports it uses"
         )
 
         // SOURCE_META exercises the full memory ABI: the guest allocs a buffer, packs (ptr,len), and

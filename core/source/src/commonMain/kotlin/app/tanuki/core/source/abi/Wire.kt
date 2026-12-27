@@ -261,6 +261,24 @@ object Wire {
     )
 
     /**
+     * What a guest asks of [SourceAbi.Imports.BROWSER]; exactly one of [html] and [cookie] is set. The
+     * reply is an [Envelope] of `String`.
+     *
+     * @property url the page's address, on the source's own site.
+     * @property html a document to run out of sight as if served from [url]. Its script answers with
+     *   `tanuki.resolve(value)` or fails with `tanuki.reject(reason)`; the reply is `value`. The host
+     *   remembers the answer for a while, so the same [url] and [html] again is answered without running.
+     * @property cookie show [url] to the user until the site sets this cookie to a new value. The host
+     *   keeps it for the source's later requests to that host; the reply is its value.
+     */
+    @Serializable
+    data class BrowserRequestWire(
+        val url: String,
+        val html: String? = null,
+        val cookie: String? = null,
+    )
+
+    /**
      * The host's response to an [HttpRequestWire].
      *
      * Deliberately **not** `@Serializable`: unlike every other wire type this one never becomes JSON.

@@ -1,6 +1,7 @@
 package app.tanuki.core.source.runtime
 
 import app.tanuki.core.source.TestLogger
+import app.tanuki.core.source.abi.Wire.BrowserRequestWire
 import app.tanuki.core.source.abi.Wire.HttpRequestWire
 import app.tanuki.core.source.net.GuestScope
 import app.tanuki.core.source.net.cloudflare.CfClearance
@@ -10,6 +11,10 @@ import app.tanuki.core.source.net.cloudflare.CloudflareCookieStore
 import app.tanuki.core.source.net.cookie.SourceCookieJar
 import app.tanuki.core.source.net.cookie.parseCookieHeader
 import app.tanuki.core.source.net.installSourcePlugins
+import app.tanuki.core.source.net.session.SiteSessionCompletion
+import app.tanuki.core.source.net.session.SiteSessionCoordinator
+import app.tanuki.core.source.net.session.SiteSessionReason
+import app.tanuki.core.source.net.session.SiteSessionResult
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -19,6 +24,11 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,6 +36,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Tests that a guest's HTTP, as the loader binds it ([GuestHost] over [KtorSourceHost] over the real plugin
@@ -37,6 +49,9 @@ class KtorSourceHostTest {
     private val clearances = CloudflareCookieStore()
     private val solver = CountingSolver()
     private val sent = mutableListOf<HttpRequestData>()
+    private val sessions = SiteSessionCoordinator()
+    private val pagesRun = mutableListOf<Pair<String, String>>()
+    private var page: suspend (String, String) -> String = { _, _ -> "answer" }
 
     @Test
     fun `a source gets no other site's cookies or clearance and keeps none of its cookies`() = runTest {
@@ -180,8 +195,99 @@ class KtorSourceHostTest {
         }
     }
 
+    @Test
+    fun `a page on the source's own site runs once and its answer is reused`() = runTest {
+        val host = hostFor("https://mangafire.to") { respond("", HttpStatusCode.OK) }
+        val request = BrowserRequestWire("https://mangafire.to/", html = "<script>tanuki.resolve(1)</script>")
+
+        assertEquals("answer", host.browser(request).ok)
+        assertEquals("answer", host.browser(request).ok)
+        val (url, html) = pagesRun.single()
+        assertEquals("https://mangafire.to/", url)
+        // The host's policy leads the page, so nothing the page declares can loosen it.
+        assertTrue(html.startsWith("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src https: "), html)
+        assertTrue(html.endsWith("<script>tanuki.resolve(1)</script>"), html)
+
+        // A different document is a different page.
+        host.browser(request.copy(html = "<script>tanuki.resolve(2)</script>"))
+        assertEquals(2, pagesRun.size)
+    }
+
+    @Test
+    fun `a page anywhere but the source's own site over https is refused unrun`() = runTest {
+        val host = hostFor("https://mangafire.to") { respond("", HttpStatusCode.OK) }
+        listOf(
+            "https://elsewhere.example/",
+            "http://mangafire.to/",
+            "https://192.168.0.1/",
+            "https://user@mangafire.to/",
+            "not a url",
+        ).forEach { url ->
+            assertEquals("refused", host.browser(BrowserRequestWire(url, html = "x")).error?.code, url)
+        }
+        assertEquals("refused", host.browser(BrowserRequestWire("https://mangafire.to/")).error?.code, "neither mode")
+        assertEquals(emptyList(), pagesRun)
+    }
+
+    @Test
+    fun `a page that fails or never answers is an error - remembered only briefly`() = runTest {
+        val host = hostFor("https://mangafire.to", clock = testScheduler.timeSource) { respond("", HttpStatusCode.OK) }
+        val request = BrowserRequestWire("https://mangafire.to/", html = "x")
+
+        page = { _, _ -> throw PageScriptRejected("no signer") }
+        assertEquals("rejected", host.browser(request).error?.code)
+        // Callers right behind it get the same failure instead of running the page again.
+        page = { _, _ -> awaitCancellation() }
+        assertEquals("rejected", host.browser(request).error?.code)
+        assertEquals(1, pagesRun.size)
+
+        advanceTimeBy(61.seconds)
+        assertEquals("timeout", host.browser(request).error?.code)
+        advanceTimeBy(61.seconds)
+        page = { _, _ -> "late" }
+        assertEquals("late", host.browser(request).ok)
+    }
+
+    @Test
+    fun `a check needs someone there to pass it`() = runTest {
+        val host = hostFor("https://mangafire.to") { respond("", HttpStatusCode.OK) }
+
+        val reply = host.browser(BrowserRequestWire("https://mangafire.to/@waf/challenge", cookie = "waf_pass"))
+
+        assertEquals("unavailable", reply.error?.code)
+    }
+
+    @Test
+    fun `a passed check answers with its cookie and the source's requests carry it`() = runTest {
+        val host = hostFor("https://mangafire.to") { respond("ok", HttpStatusCode.OK) }
+        sessions.attach()
+
+        val reply = async { host.browser(BrowserRequestWire("https://mangafire.to/@waf/challenge", cookie = "waf_pass")) }
+        val shown = sessions.pending.filterNotNull().first()
+        assertEquals(SiteSessionReason.VERIFICATION, shown.request.reason)
+        assertEquals(SiteSessionCompletion.WhenCookieSet("waf_pass"), shown.request.completion)
+        assertEquals("mangafire.to", shown.request.host)
+        shown.finish(SiteSessionResult(cookies = mapOf("waf_pass" to "P", "other" to "x"), userAgent = null))
+
+        assertEquals("P", reply.await().ok)
+        host.httpRequest(HttpRequestWire("https://mangafire.to/api/v2/titles"))
+        assertEquals("waf_pass=P", sent.single().headers[HttpHeaders.Cookie], "only the check's cookie is kept")
+    }
+
+    @Test
+    fun `a dismissed check is told apart from no one being there`() = runTest {
+        val host = hostFor("https://mangafire.to") { respond("", HttpStatusCode.OK) }
+        sessions.attach()
+
+        val reply = async { host.browser(BrowserRequestWire("https://mangafire.to/@waf/challenge", cookie = "waf_pass")) }
+        sessions.pending.filterNotNull().first().cancel()
+
+        assertEquals("dismissed", reply.await().error?.code)
+    }
+
     private fun hostFor(
         baseUrl: String?,
+        clock: TimeSource.WithComparableMarks = TimeSource.Monotonic,
         handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
     ): SourceHost {
         val client = HttpClient(MockEngine) {
@@ -199,7 +305,8 @@ class KtorSourceHostTest {
                 }
             }
         }
-        return GuestHost(KtorSourceHost(client, TestLogger)).also { it.baseUrl = baseUrl }
+        val pages = PageScriptRunner { url, html -> pagesRun += url to html; page(url, html) }
+        return GuestHost(KtorSourceHost(client, TestLogger, pages, sessions, jar, clock = clock)).also { it.baseUrl = baseUrl }
     }
 
     private fun MockRequestHandleScope.respondChallenge(): HttpResponseData =

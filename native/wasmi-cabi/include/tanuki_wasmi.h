@@ -7,8 +7,8 @@
 typedef struct TanukiEngine TanukiEngine;
 typedef struct TanukiModule TanukiModule;
 
-/* Host-import callback. kind: 0 = http_request, 1 = log. arg: log level (log) / unused (http).
-   in_ptr/in_len: input bytes (request JSON / log message). For http, the callee sets out_ptr to a
+/* Host-import callback. kind: 0 = http_request, 1 = log, 2 = browser. arg: log level (log) / unused (http, browser).
+   in_ptr/in_len: input bytes (request JSON / log message). For http and browser, the callee sets out_ptr to a
    malloc'd reply buffer (freed by the shim) and out_len to its length; for log they are left alone.
    Returns 0 on success, TANUKI_HOST_CALL_CANCELLED when the embedder's caller was cancelled (the shim
    then traps the guest), any other non-zero value on failure. */

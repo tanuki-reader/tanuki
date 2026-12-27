@@ -24,8 +24,11 @@ object SourceAbi {
      * host runs any source in [MIN_SUPPORTED]..[VERSION] (see [isSupported]). Bump only on a breaking
      * change to exports, imports, the memory ABI, or a wire shape; an additive change (a new optional
      * field or export) keeps the version, since decoding tolerates absent and unknown fields.
+     *
+     * 5 added the [Imports.BROWSER] import. A bundle reports the oldest revision that has every import it
+     * uses, so a source that doesn't call it stays on 4 and still runs on hosts from before.
      */
-    const val VERSION: Int = 4
+    const val VERSION: Int = 5
 
     /**
      * Oldest ABI revision the host still runs. Stays behind [VERSION] after a breaking bump for as long
@@ -118,5 +121,14 @@ object SourceAbi {
          * ordinal; no return. For source diagnostics surfaced through the host logger.
          */
         const val LOG = "log"
+
+        /**
+         * `browser(ptr,len) -> (ptr,len)`, ABI 5. Input [Wire.BrowserRequestWire], output a [Wire.Envelope]
+         * of `String` (JSON): runs a page of the source's own out of sight and answers with what its script
+         * reports, or has the user pass a site's own check and answers with the cookie it set. For what no
+         * request can do (keys only the site's JavaScript holds, a captcha); see
+         * [app.tanuki.core.source.runtime.SourceHost.browser].
+         */
+        const val BROWSER = "browser"
     }
 }

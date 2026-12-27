@@ -168,6 +168,9 @@ enum class SiteSessionReason {
 
     /** The source needs the user signed in. */
     LOGIN,
+
+    /** A site's own bot check (a captcha) a source needs passed; shown straight away, like a login. */
+    VERIFICATION,
 }
 
 /**

@@ -34,7 +34,7 @@ import kotlinx.coroutines.runBlocking
  *  - **Memory ABI** — moving bytes through the guest's linear memory via its `tanuki_alloc`/`tanuki_dealloc`
  *    exports (the `(ptr,len)` ⇄ packed-`i64` dance). All of it stays below [WasmModule.call].
  *  - **Import bridge** — binding the guest's synchronous `tanuki` imports to [SourceHost]. `http_request`
- *    is suspending host-side, so the handler [runBlocking]s the interpreter's worker thread for a whole
+ *    (and `browser`) is suspending host-side, so the handler [runBlocking]s the interpreter's worker thread for a whole
  *    HTTP round-trip. That is why [app.tanuki.core.source.WasmSourceLoader] runs the `fetch*` calls on
  *    `io` rather than `Default` — a pool meant to be blocked, instead of the CPU-sized one shared with
  *    every UI state pipeline. The WASM ABI is synchronous by design, so the blocking bridge stays. It
@@ -51,7 +51,7 @@ class ChicoryWasmEngine(private val cpuTimeLimit: Duration = GUEST_CPU_TIME_LIMI
         val module = Parser.parse(wasmBytes)
         val guard = GuestGuard(sourceId, cpuTimeLimit)
         val store = Store()
-        store.addFunction(httpRequestImport(host, guard), logImport(host))
+        store.addFunction(httpRequestImport(host, guard), logImport(host), browserImport(host, guard))
         val instance = store.instantiate(sourceId) { imports ->
             Instance.builder(module)
                 .withImportValues(imports)
@@ -79,6 +79,22 @@ class ChicoryWasmEngine(private val cpuTimeLimit: Duration = GUEST_CPU_TIME_LIMI
         val responseBytes = HttpFrame.encode(response)
         // Response buffer is allocated via the guest's allocator; the guest frees it after reading.
         longArrayOf(packPtrLen(instance.writeToGuest(responseBytes), responseBytes.size))
+    }
+
+    /**
+     * `tanuki.browser(reqPtr, reqLen) -> (packed ptr,len)` → [SourceHost.browser], ABI 5. Bound for every
+     * module; one that doesn't import it never sees it.
+     */
+    private fun browserImport(host: SourceHost, guard: GuestGuard) = HostFunction(
+        SourceAbi.Imports.MODULE,
+        SourceAbi.Imports.BROWSER,
+        FunctionType.of(listOf(ValType.I32, ValType.I32), listOf(ValType.I64)),
+    ) { instance, args ->
+        val request = SourceCodec.decode<Wire.BrowserRequestWire>(
+            instance.memory().readBytes(args[0].toInt(), args[1].toInt()),
+        )
+        val reply = SourceCodec.encode(guard.outsideGuest { runBlocking(guard.caller) { host.browser(request) } })
+        longArrayOf(packPtrLen(instance.writeToGuest(reply), reply.size))
     }
 
     /** `tanuki.log(level, msgPtr, msgLen)` → [SourceHost.log]; no return. */

@@ -3,6 +3,8 @@ package app.tanuki.core.source.di
 import android.content.Context
 import app.tanuki.core.domain.common.service.DispatcherProvider
 import app.tanuki.core.domain.source.SourceBundleStore
+import app.tanuki.core.source.runtime.PageScriptRunner
+import app.tanuki.core.source.runtime.WebViewPageScriptRunner
 import app.tanuki.core.source.store.FileSystemSourceBundleStore
 import dev.zacsweers.metro.AppScope
 import dev.zacsweers.metro.BindingContainer
@@ -34,4 +36,9 @@ object PlatformSourceBindings {
         directory = context.applicationContext.filesDir.resolve("sources").absolutePath.toPath(),
         dispatchers = dispatcherProvider,
     )
+
+    /** The `browser` import's page runner: a `WebView` never put on screen. */
+    @Provides
+    @SingleIn(AppScope::class)
+    fun providePageScriptRunner(context: Context): PageScriptRunner = WebViewPageScriptRunner(context)
 }

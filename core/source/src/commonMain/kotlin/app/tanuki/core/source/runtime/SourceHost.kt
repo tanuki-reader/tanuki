@@ -31,6 +31,14 @@ interface SourceHost {
 
     /** Emits a diagnostic [message] from the source at [level]. */
     fun log(level: Wire.LogLevel, message: String)
+
+    /**
+     * Runs [request] in a browser on the source's behalf (see [Wire.BrowserRequestWire]). Never throws
+     * but for cancellation: a failure is the envelope's error, with a code the guest can branch on
+     * (`refused`, `unavailable`, `dismissed`, `timeout`, `rejected`). A host without one says so.
+     */
+    suspend fun browser(request: Wire.BrowserRequestWire): Wire.Envelope<String> =
+        Wire.Envelope(error = Wire.AbiError("This host has no browser.", "unavailable"))
 }
 
 /**
@@ -56,4 +64,7 @@ internal class GuestHost(private val host: SourceHost) : SourceHost {
         withContext(GuestSite(baseUrl)) { host.httpRequest(request) }
 
     override fun log(level: Wire.LogLevel, message: String) = host.log(level, message)
+
+    override suspend fun browser(request: Wire.BrowserRequestWire): Wire.Envelope<String> =
+        withContext(GuestSite(baseUrl)) { host.browser(request) }
 }

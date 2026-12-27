@@ -143,8 +143,8 @@ private class WasmiWasmModule(
 /**
  * The host-import callback wasmi invokes when a guest calls a `tanuki.*` import (the iOS analogue of
  * Chicory's import handlers). Must be top-level/capture-free to become a `staticCFunction`; the
- * [SourceHost] travels through [env] as a [StableRef]. `http_request` is driven synchronously via
- * `runBlocking` under the calling coroutine's `Job` — the suspend→blocking bridge — and its reply is
+ * [SourceHost] travels through [env] as a [StableRef]. `http_request` and `browser` are driven synchronously via
+ * `runBlocking` under the calling coroutine's `Job` — the suspend→blocking bridge — and the reply is
  * returned in a `malloc`'d buffer the Rust shim copies out then frees. A request cancelled with its caller
  * returns [TANUKI_HOST_CALL_CANCELLED], on which the shim traps the guest rather than let it run on.
  *
@@ -177,17 +177,13 @@ internal fun wasmiHostCall(
             }
 
             0 -> { // http_request
-                val request = SourceCodec.decode<Wire.HttpRequestWire>(
-                    inPtr!!.reinterpret<ByteVar>().readBytes(inLen),
-                )
-                val responseBytes = HttpFrame.encode(runBlocking(imports.caller) { host.httpRequest(request) })
-                val buffer = malloc(responseBytes.size.convert())!!.reinterpret<UByteVar>()
-                responseBytes.usePinned { pinned ->
-                    memcpy(buffer, pinned.addressOf(0), responseBytes.size.convert())
-                }
-                outPtr!!.pointed.value = buffer
-                outLen!!.pointed.value = responseBytes.size
-                0
+                val request = SourceCodec.decode<Wire.HttpRequestWire>(inPtr!!.reinterpret<ByteVar>().readBytes(inLen))
+                reply(HttpFrame.encode(runBlocking(imports.caller) { host.httpRequest(request) }), outPtr, outLen)
+            }
+
+            2 -> { // browser
+                val request = SourceCodec.decode<Wire.BrowserRequestWire>(inPtr!!.reinterpret<ByteVar>().readBytes(inLen))
+                reply(SourceCodec.encode(runBlocking(imports.caller) { host.browser(request) }), outPtr, outLen)
             }
 
             else -> -1
@@ -201,4 +197,13 @@ internal fun wasmiHostCall(
         runCatching { host.log(Wire.LogLevel.ERROR, "Host call $kind failed: ${failure.message}") }
         -1
     }
+}
+
+/** Hands [bytes] to the shim in a `malloc`'d buffer, which it copies into the guest and frees. */
+private fun reply(bytes: ByteArray, outPtr: CPointer<CPointerVar<UByteVar>>?, outLen: CPointer<IntVar>?): Int {
+    val buffer = malloc(bytes.size.convert())!!.reinterpret<UByteVar>()
+    if (bytes.isNotEmpty()) bytes.usePinned { pinned -> memcpy(buffer, pinned.addressOf(0), bytes.size.convert()) }
+    outPtr!!.pointed.value = buffer
+    outLen!!.pointed.value = bytes.size
+    return 0
 }

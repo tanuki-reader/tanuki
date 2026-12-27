@@ -69,6 +69,25 @@ class SiteSessionViewModelTest {
     }
 
     @Test
+    fun `a site's own check is shown at once - uncovered - and ends on its cookie`() = runTest {
+        viewModel.attach()
+        val result = async { coordinator.request(check) }
+        runCurrent()
+
+        val state = active()
+        assertTrue(state.revealed)
+        assertTrue(state.isChallenge, "worded as a bot check")
+        assertFalse(state.covered, "the check is the page itself")
+        assertFalse(state.needsConfirm)
+        assertEquals("waf_pass", state.clearCookie)
+
+        viewModel.onSnapshot(SiteSessionResult(emptyMap(), "UA"))
+        val passed = SiteSessionResult(mapOf("waf_pass" to "P"), "UA")
+        viewModel.onSnapshot(passed)
+        assertEquals(passed, result.await())
+    }
+
+    @Test
     fun `a challenge solves silently when the cookie changes`() = runTest {
         viewModel.attach()
         val result = async { coordinator.request(challenge) }
@@ -176,6 +195,13 @@ class SiteSessionViewModelTest {
                 host = "example.com",
                 completion = SiteSessionCompletion.WhenCookieSet(CF),
                 reason = SiteSessionReason.CLOUDFLARE_CHALLENGE,
+            )
+        val check =
+            SiteSessionRequest(
+                url = "https://example.com/@waf/challenge",
+                host = "example.com",
+                completion = SiteSessionCompletion.WhenCookieSet("waf_pass"),
+                reason = SiteSessionReason.VERIFICATION,
             )
         val login =
             SiteSessionRequest(

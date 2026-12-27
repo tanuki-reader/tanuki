@@ -442,6 +442,11 @@ versioned; the host runs `MIN_SUPPORTED..VERSION`); the guest half is `native/ta
 linear memory (`GUEST_MEMORY_LIMIT_BYTES`) and each call a CPU budget (each engine meters it its own way);
 a guest past either fails with `limit_exceeded` (`runtime/WasmEngine.kt`).
 
+ABI 5 adds the `browser` import, for sites whose keys only exist in their own JavaScript (MangaFire): a
+source can run a page of its own at its site's origin in a hidden `WebView`/`WKWebView` (`PageScriptRunner`,
+under the CSP `KtorSourceHost` prepends), or show the user a site check through `SiteSessionCoordinator`
+and keep the one cookie it names. It is a helper for one call, not a second extension runtime.
+
 ### Source ecosystem & naming (what the umbrella does and doesn't cover)
 
 Keep three layers distinct — only the middle one carries the Tanuki umbrella:
