@@ -1,31 +1,56 @@
-This is a Kotlin Multiplatform project targeting Android, iOS.
+# Tanuki
 
-* [/iosApp](./iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+A free and open source manga/comic reader for **Android and iOS**, built as a Kotlin Multiplatform
+reimplementation of [Mihon](https://github.com/mihonapp/mihon). Kotlin is shared below the UI (domain,
+data, sources, ViewModels, the navigation contract); the UI is native per platform: Jetpack Compose on
+Android, SwiftUI with Liquid Glass on iOS. Sources are sandboxed WASM modules (Chicory on Android, wasmi
+on iOS) installed from signed repos.
 
-* [/shared](./shared/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./shared/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./shared/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./shared/src/jvmMain/kotlin)
-    folder is the appropriate location.
+## Screenshots
 
-### Running the apps
+Android:
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+<p>
+  <img src="docs/screenshots/android-browse.jpg" width="260" alt="Browsing a source: Popular, Latest and New series rails">
+  <img src="docs/screenshots/android-series.jpg" width="260" alt="Series page: metadata, tags, recommendations and chapter list">
+  <img src="docs/screenshots/android-reader.jpg" width="260" alt="Reader with its controls: page scrubber, chapters and reader settings">
+</p>
 
-- Android app: `./gradlew :androidApp:assembleDebug`
-- iOS app: open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+## Layout
 
-### Running tests
+| Path | What |
+|---|---|
+| `androidApp/` | Android host app |
+| `iosApp/` | the SwiftUI iOS app (Xcode project) |
+| `shared/` | app shell and DI graph, the iOS framework, Android's Compose shell |
+| `core/` | `domain`, `data` (Room), `navigation`, `presentation` (ViewModel bases), `source` (WASM runtime, Cloudflare layer), `metadata` (AniList/MangaDex) |
+| `features/<x>/` | one per slice: Compose screens in `features/<x>`, ViewModels in `features/<x>/logic` |
+| `assets/designSystem/` | Android design system |
+| `native/` | `wasmi-cabi` (Rust shim for the iOS WASM engine) and the `tanuki-sources` submodule (source SDK + first-party sources) |
+| `docs/` | design notes and the decision log |
 
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
+## Build and test
 
-- Android tests: `./gradlew :shared:testAndroidHostTest`
-- iOS tests: `./gradlew :shared:iosSimulatorArm64Test`
+Prerequisites: Android SDK 36 (Gradle provisions its own JDK). For iOS also Xcode 26, Rust via rustup
+(`rustup target add aarch64-apple-ios aarch64-apple-ios-sim`), and Sentry Cocoa resolved by SPM (open
+`iosApp` in Xcode once) before Gradle links the framework. Details in `CLAUDE.md` → "Build & Run" and
+`native/README.md`.
 
----
+```bash
+git submodule update --init                   # once per clone
+./gradlew :androidApp:assembleDebug           # Android debug build
+./gradlew testAndroidHostTest                 # JVM host tests, every module
+./gradlew :core:domain:iosSimulatorArm64Test  # iOS simulator tests, per module
+```
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+iOS: open `iosApp/` in Xcode and run.
+
+## More
+
+- [`CLAUDE.md`](CLAUDE.md): architecture, conventions and decisions
+- [`docs/`](docs): design docs and the decision log ([`docs/decisions.md`](docs/decisions.md))
+
+## License
+
+Apache License 2.0 ([`LICENSE`](LICENSE)). Tanuki ports and adapts portions of Mihon's non-UI code; see
+[`NOTICE`](NOTICE) for attribution. Tanuki is not affiliated with the Mihon project.
