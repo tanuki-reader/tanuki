@@ -276,3 +276,17 @@ val generateIosStrings =
     }
 
 tasks.matching { it.name == "embedAndSignAppleFrameworkForXcode" }.configureEach { dependsOn(generateIosStrings) }
+
+// SKIE compiles its Swift into the framework during the link, as a binary .swiftmodule with no
+// .swiftinterface, and only the Swift compiler that built it can import it. The link task doesn't track
+// the toolchain, so after an Xcode update it stays UP-TO-DATE and Xcode rejects the old module ("SDK does
+// not match"). Making the Xcode version an input forces a relink when Xcode changes.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinNativeLink>().configureEach {
+    inputs.property(
+        "xcodeVersion",
+        providers.exec {
+            commandLine("xcodebuild", "-version")
+            isIgnoreExitValue = true
+        }.standardOutput.asText,
+    )
+}
